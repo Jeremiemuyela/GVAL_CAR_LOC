@@ -1,0 +1,35 @@
+# Build
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+_buildverify/
+_objverify/
+appsettings-verify/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Publish / install
+src/GVAL.CarLoc/bin/Publish/
+installer/*.exe
+installer/Output/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs / temp
+*.log
+*.tmp
+~$*
+
+# Cursor (optionnel — décommenter si vous ne voulez pas versionner)
+# .cursor/

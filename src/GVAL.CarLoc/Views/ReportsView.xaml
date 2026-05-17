@@ -1,0 +1,396 @@
+<UserControl x:Class="GVAL.CarLoc.Views.ReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="Rapports" FontSize="28" FontWeight="Bold" />
+        <TextBlock x:Name="ReportsIntroText"
+                   Text="Vue synthétique sur la période choisie (mensuelle ou journalière par caissier pour l’admin). Les montants sont regroupés par nature : encaissements, ventilation base/pénalité des règlements, facturation de clôture, volume global — ce ne sont pas interchangeables."
+                   Foreground="{StaticResource Brush.Muted}"
+                   Margin="0,6,0,12"
+                   TextWrapping="Wrap" />
+
+        <Border Style="{StaticResource CardBorder}"
+                Margin="0,0,0,16"
+                Background="#F8FAFC"
+                BorderBrush="#E2E8F0">
+            <StackPanel>
+                <TextBlock Text="Comment lire ce rapport"
+                           FontWeight="Bold"
+                           FontSize="15"
+                           Margin="0,0,0,10" />
+                <TextBlock TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{StaticResource Brush.Muted}"
+                           Margin="0,0,0,8">
+                    <Run FontWeight="SemiBold" Foreground="#0F172A">Encaissements</Run>
+                    <Run> — Argent réellement encaissé via les factures d’</Run>
+                    <Run FontWeight="SemiBold">acompte</Run>
+                    <Run> (pendant la location) et les </Run>
+                    <Run FontWeight="SemiBold">règlements de dette</Run>
+                    <Run> (après la clôture). Le total encaissé </Run>
+                    <Run FontWeight="SemiBold">n’inclut pas</Run>
+                    <Run> le montant des factures finales : une finale constate une créance, elle ne représente pas à elle seule un encaissement.</Run>
+                </TextBlock>
+                <TextBlock TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{StaticResource Brush.Muted}"
+                           Margin="0,0,0,8">
+                    <Run FontWeight="SemiBold" Foreground="#0F172A">Factures finales</Run>
+                    <Run> — À la clôture : </Run>
+                    <Run FontWeight="SemiBold">base</Run>
+                    <Run> + </Run>
+                    <Run FontWeight="SemiBold">pénalité</Run>
+                    <Run> = total contractuel ; moins les </Run>
+                    <Run FontWeight="SemiBold">acomptes</Run>
+                    <Run> = </Run>
+                    <Run FontWeight="SemiBold">net facturé</Run>
+                    <Run> (carte ci‑dessous). Les </Run>
+                    <Run FontWeight="SemiBold">Répartition du net</Run>
+                    <Run> : les acomptes sont imputés à la </Run>
+                    <Run FontWeight="SemiBold">base</Run>
+                    <Run> en premier ; le net se décompose alors en « part base » et « part pénalité » (retard) restant à payer. La </Run>
+                    <Run FontWeight="SemiBold">pénalité brute</Run>
+                    <Run> (champ facture) peut être supérieure à la part pénalité dans le net si les acomptes couvrent une partie du retard.</Run>
+                </TextBlock>
+                <TextBlock TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{StaticResource Brush.Muted}"
+                           Margin="0,0,0,8">
+                    <Run FontWeight="SemiBold" Foreground="#0F172A">Volume</Run>
+                    <Run> — Total tout type + somme des bases contractuelles et des pénalités sur les factures finales de la période (avant ventilation des règlements).</Run>
+                </TextBlock>
+                <TextBlock TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{StaticResource Brush.Muted}"
+                           Margin="0,0,0,8">
+                    <Run FontWeight="SemiBold" Foreground="#0F172A">Créances base / pénalité</Run>
+                    <Run> — </Run>
+                    <Run FontWeight="SemiBold">Base</Run>
+                    <Run> = somme des bases contractuelles (finales) − acomptes encaissés. </Run>
+                    <Run FontWeight="SemiBold">Pénalité</Run>
+                    <Run> = somme des pénalités (finales) − règlements de dette imputés à la pénalité (après solde de la part base sur chaque paiement).</Run>
+                </TextBlock>
+                <TextBlock x:Name="ReportGuideAdminNote"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{StaticResource Brush.Muted}">
+                    <Run FontWeight="SemiBold" Foreground="#0F172A">Tableau par caissier (admin)</Run>
+                    <Run> — </Run>
+                    <Run FontWeight="SemiBold">Volume</Run>
+                    <Run> = somme de tous les montants de factures ; </Run>
+                    <Run FontWeight="SemiBold">Encaissé</Run>
+                    <Run> = acomptes + règlements dette uniquement ; </Run>
+                    <Run FontWeight="SemiBold">Finales</Run>
+                    <Run> = nets à la clôture ; colonnes « part base / part pénalité dans le net » = répartition après acomptes (base d’abord).</Run>
+                </TextBlock>
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="CashierDailyHintPanel"
+                Style="{StaticResource CardBorder}"
+                Margin="0,0,0,16"
+                Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="CashierDailyHintText"
+                           TextWrapping="Wrap"
+                           FontWeight="SemiBold" />
+                <Button Content="Actualiser"
+                        Style="{StaticResource GhostButton}"
+                        HorizontalAlignment="Left"
+                        Margin="0,10,0,0"
+                        Click="RefreshButton_Click" />
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="AdminFiltersCard"
+                Style="{StaticResource CardBorder}"
+                Margin="0,0,0,16">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Type de rapport"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Margin="0,0,12,0" />
+                    <ComboBox x:Name="AdminPeriodModeCombo"
+                              Width="320"
+                              VerticalAlignment="Center"
+                              SelectionChanged="AdminPeriodModeCombo_SelectionChanged" />
+                </StackPanel>
+
+                <Grid x:Name="AdminMonthlyFiltersHost" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="180" />
+                        <ColumnDefinition Width="24" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="120" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Mois"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Margin="0,0,8,0" />
+                    <ComboBox x:Name="MonthFilter"
+                              Grid.Column="1"
+                              SelectionChanged="Filter_SelectionChanged" />
+                    <TextBlock Grid.Column="3"
+                               Text="Année"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Margin="0,0,8,0" />
+                    <ComboBox x:Name="YearFilter"
+                              Grid.Column="4"
+                              SelectionChanged="Filter_SelectionChanged" />
+                </Grid>
+
+                <StackPanel x:Name="AdminDailyFiltersHost"
+                            Margin="0,14,0,0"
+                            Orientation="Horizontal"
+                            Visibility="Collapsed">
+                    <TextBlock Text="Jour"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Margin="0,0,8,0" />
+                    <DatePicker x:Name="AdminDailyDatePicker"
+                                Width="170"
+                                VerticalAlignment="Center"
+                                SelectedDateChanged="AdminDailyDatePicker_SelectedDateChanged" />
+                    <TextBlock Text="Une journée calendaire (00h–24h), comme pour un caissier. Choisissez le caissier ci‑dessous."
+                               VerticalAlignment="Center"
+                               Foreground="{StaticResource Brush.Muted}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="16,0,0,0"
+                               MaxWidth="420" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <TextBlock Text="Caissier"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Margin="0,0,8,0" />
+                    <ComboBox x:Name="CashierFilter"
+                              Width="260"
+                              VerticalAlignment="Center"
+                              SelectionChanged="Filter_SelectionChanged" />
+                    <Button Content="Actualiser"
+                            Style="{StaticResource GhostButton}"
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Center"
+                            Click="RefreshButton_Click" />
+                </StackPanel>
+
+                <TextBlock x:Name="AdminPeriodCaption"
+                           Margin="0,12,0,0"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           Foreground="#334155"
+                           Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+
+        <Button Content="Imprimer le rapport"
+                Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Left"
+                Margin="0,0,0,16"
+                Click="PrintReport_Click" />
+
+        <TextBlock Text="Trésorerie — encaissements réels (période)" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,4" />
+        <TextBlock Text="Uniquement acomptes et règlements de dette. Ne confondez pas avec le « net facturé » des factures finales ci‑dessous."
+                   Foreground="{StaticResource Brush.Muted}"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8" />
+        <UniformGrid Columns="4" Margin="0,0,0,16">
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Nombre de factures (tous types)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="InvoiceCount" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Acomptes (USD) — encaissé" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="AcomptesEncaisses" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Règlements dette (USD) — encaissé" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ReglementsDetteEncaisses" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="Total encaissé = acomptes + règl. dette" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TotalEncaisse" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <TextBlock Text="Volume facturation (période)" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,4" />
+        <TextBlock Text="Montants portés par les factures émises sur la période. Les bases et pénalités proviennent des factures finales de clôture ; le volume total inclut tous les types (acomptes, finales, règlements dette)."
+                   Foreground="{StaticResource Brush.Muted}"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8" />
+        <UniformGrid Columns="3" Margin="0,0,0,16">
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Total volume tout type (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="VolumeFacturesTotal" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Somme des bases contractuelles (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SommeBasesContractuelles" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="Somme des pénalités (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="SommePenalites" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <TextBlock Text="Règlements de dette — ventilation base / pénalité (période)" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,4" />
+        <TextBlock Text="Chaque règlement est imputé à la part « base » restante de la dette en premier, puis au reliquat « pénalité ». Les créances ci‑dessous appliquent vos formules sur la période."
+                   Foreground="{StaticResource Brush.Muted}"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8" />
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Créance base = bases contractuelles − acomptes (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="CreanceBaseFormule" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="Créance pénalité = pénalités − règl. sur pénalités (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="CreancePenaliteFormule" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Dont règlements dette sur part base (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ReglementsDetteSurBase" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="Dont règlements dette sur part pénalité (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ReglementsDetteSurPenalite" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+        <TextBlock x:Name="VentilationDettesDetail"
+                   Foreground="{StaticResource Brush.Muted}"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,16" />
+
+        <TextBlock Text="Facturation — factures finales (période)" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,4" />
+        <TextBlock Text="Le net facturé = (base + pénalité) − acomptes. Ce net n’est pas un encaissement. Les deux cartes « dont … dans le net » ventilent ce total : mêmes acomptes qu’à la clôture, imputés à la base en premier, puis le reliquat éventuel sur la pénalité. Si le net est &gt; 0, c’est ce montant qui ouvre une dette (bloc suivant)."
+                   Foreground="{StaticResource Brush.Muted}"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8" />
+        <UniformGrid Columns="3" Margin="0,0,0,8">
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Somme des nets facturés à la clôture (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="FinalesNetFacture" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,8,8">
+                <StackPanel>
+                    <TextBlock Text="Dont part base contractuelle dans le net (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="FinalesNetPartBase" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Margin="8,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="Dont part pénalité dans le net (USD)" Foreground="{StaticResource Brush.Muted}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock x:Name="FinalesNetPartPenalite" FontSize="22" FontWeight="Bold" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+        <TextBlock x:Name="PenalitesFinalesBrut"
+                   Foreground="{StaticResource Brush.Muted}"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,16" />
+
+        <Border Style="{StaticResource CardBorder}">
+            <StackPanel>
+                <TextBlock Text="Locations clôturées" FontWeight="Bold" FontSize="16" Margin="0,0,0,12" />
+                <TextBlock x:Name="CompletedRentals" FontSize="18" />
+                <TextBlock Text="Retards (factures finales)" FontWeight="Bold" FontSize="16"
+                           Margin="0,20,0,12" />
+                <TextBlock x:Name="LateStats" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="AdminCashierMonthlyPanel"
+                Style="{StaticResource CardBorder}"
+                Margin="0,16,0,0">
+            <StackPanel>
+                <TextBlock Text="Rapport mensuel par caissier" FontWeight="Bold" FontSize="16" Margin="0,0,0,6" />
+                <TextBlock Text="Volume = tous montants de factures. Encaissé = acomptes + règlements dette. Finales = nets à la clôture. « Part base / part pénalité dans le net » = ventilation du net (acomptes sur la base d’abord). Nouv. dettes = somme des nets finaux &gt; 0 sur la période pour ce caissier. Encours = reste dû sur dettes liées à ses clôtures."
+                           Foreground="{StaticResource Brush.Muted}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,12" />
+                <DataGrid x:Name="CashierMonthlyGrid"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          HeadersVisibility="Column">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Caissier" Binding="{Binding CashierName}" Width="2*" />
+                        <DataGridTextColumn Header="Factures" Binding="{Binding InvoiceCount}" Width="70" />
+                        <DataGridTextColumn Header="Volume tout type ($)"
+                                            Binding="{Binding VolumeFacturesUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Encaissé ($)"
+                                            Binding="{Binding EncaissementsUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Dont acomptes ($)"
+                                            Binding="{Binding AcomptesUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Dont finales net ($)"
+                                            Binding="{Binding FinalesUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Dont règl. dette ($)"
+                                            Binding="{Binding ReglementsDetteUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Nouv. dettes ($)"
+                                            Binding="{Binding NouvellesDettesUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Encours dette ($)"
+                                            Binding="{Binding EncoursDettesUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Finales — part base net ($)"
+                                            Binding="{Binding FinalesNetPartBaseUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                        <DataGridTextColumn Header="Finales — part pénalité net ($)"
+                                            Binding="{Binding FinalesNetPartPenaliteUsd, StringFormat=\{0:N2\}}"
+                                            Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="CashierEmptyState"
+                           Margin="0,10,0,0"
+                           Foreground="{StaticResource Brush.Muted}"
+                           Visibility="Collapsed"
+                           Text="Aucune facture pour ce mois/année." />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

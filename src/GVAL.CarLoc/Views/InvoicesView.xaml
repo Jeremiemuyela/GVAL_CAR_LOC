@@ -1,0 +1,52 @@
+<UserControl x:Class="GVAL.CarLoc.Views.InvoicesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="Factures" FontSize="28" FontWeight="Bold" />
+        <TextBlock x:Name="InvoicesIntroText"
+                   Text="Historique des acomptes, factures finales et règlements de dette — impression avec en-tête société."
+                   Foreground="{StaticResource Brush.Muted}"
+                   TextWrapping="Wrap"
+                   Margin="0,6,0,20" />
+
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+            <Button x:Name="PrintInvoiceButton"
+                    Content="Imprimer la facture sélectionnée"
+                    Style="{StaticResource PrimaryButton}"
+                    IsEnabled="False"
+                    Click="PrintInvoice_Click" />
+            <Button x:Name="EditInvoiceButton"
+                    Content="Modifier (admin)"
+                    Style="{StaticResource GhostButton}"
+                    Margin="12,0,0,0"
+                    IsEnabled="False"
+                    Click="EditInvoice_Click" />
+        </StackPanel>
+
+        <Border Style="{StaticResource CardBorder}">
+            <DataGrid x:Name="Grid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      HeadersVisibility="Column"
+                      CanUserAddRows="False"
+                      SelectionChanged="Grid_SelectionChanged">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Date" Binding="{Binding IssuedAt, StringFormat=\{0:dd/MM/yyyy HH:mm\}}"
+                                        Width="140" />
+                    <DataGridTextColumn Header="Type" Binding="{Binding TypeLibelle}" Width="90" />
+                    <DataGridTextColumn Header="Client" Binding="{Binding Rental.Client.FullName}" Width="2*" />
+                    <DataGridTextColumn Header="Véhicule" Binding="{Binding Rental.Vehicle.BrandModel}" Width="*" />
+                    <DataGridTextColumn Header="Immat." Binding="{Binding Rental.Vehicle.LicensePlate}" Width="110" />
+                    <DataGridTextColumn Header="J. prévus" Binding="{Binding PlannedDays}" Width="80" />
+                    <DataGridTextColumn Header="J. extra" Binding="{Binding ExtraDays}" Width="80" />
+                    <DataGridTextColumn Header="Base ($)" Binding="{Binding BaseAmountUsd, StringFormat=\{0:N2\}}"
+                                        Width="100" />
+                    <DataGridTextColumn Header="Pénalité ($)" Binding="{Binding PenaltyAmountUsd, StringFormat=\{0:N2\}}"
+                                        Width="100" />
+                    <DataGridTextColumn Header="Versé ($)" Binding="{Binding TotalAmountUsd, StringFormat=\{0:N2\}}"
+                                        Width="100" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </StackPanel>
+</UserControl>

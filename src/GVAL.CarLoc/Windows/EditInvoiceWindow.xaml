@@ -1,0 +1,60 @@
+<Window x:Class="GVAL.CarLoc.Windows.EditInvoiceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Modifier une facture"
+        Width="440"
+        SizeToContent="Height"
+        MinWidth="380"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize">
+    <Border Style="{StaticResource CardBorder}" Margin="16">
+        <StackPanel>
+            <TextBlock x:Name="HeaderText" FontWeight="Bold" FontSize="16" Margin="0,0,0,4" />
+            <TextBlock x:Name="SubHeaderText"
+                       Foreground="{StaticResource Brush.Muted}"
+                       FontSize="12"
+                       Margin="0,0,0,8"
+                       TextWrapping="Wrap" />
+            <TextBlock Foreground="{StaticResource Brush.Muted}"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,16"
+                       Text="Après enregistrement, cette facture n’est plus recalculée automatiquement au démarrage de l’application." />
+
+            <TextBlock Text="Jours prévus" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBox x:Name="PlannedDaysBox" Margin="0,0,0,10" />
+
+            <TextBlock Text="Jours supplémentaires" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBox x:Name="ExtraDaysBox" Margin="0,0,0,10" />
+
+            <TextBlock Text="Montant de base (USD)" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBox x:Name="BaseAmountBox" Margin="0,0,0,10" />
+
+            <TextBlock Text="Pénalité (USD)" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBox x:Name="PenaltyAmountBox" Margin="0,0,0,10" />
+
+            <TextBlock Text="Montant versé / facturé (USD)" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBox x:Name="TotalAmountBox" Margin="0,0,0,10" />
+
+            <TextBlock Text="Remarques (facultatif)" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBox x:Name="NotesBox"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     MinHeight="72"
+                     Margin="0,0,0,16" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Annuler"
+                        Style="{StaticResource GhostButton}"
+                        Margin="0,0,8,0"
+                        IsCancel="True"
+                        Click="Cancel_Click" />
+                <Button Content="Enregistrer"
+                        Style="{StaticResource PrimaryButton}"
+                        Click="Save_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

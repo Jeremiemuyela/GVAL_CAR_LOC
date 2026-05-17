@@ -1,0 +1,86 @@
+<Window x:Class="GVAL.CarLoc.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GVAL — Groupe Vision d'Aigle Logistiques"
+        Height="720"
+        Width="1200"
+        MinHeight="600"
+        MinWidth="960"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid x:Name="ShellGrid" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource Brush.Sidebar}" Padding="0,28,0,20">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" Margin="20,0,20,20">
+                        <Image Source="pack://application:,,,/Assets/LogoGval.png"
+                               Height="72"
+                               Stretch="Uniform"
+                               HorizontalAlignment="Left"
+                               Margin="0,0,0,16" />
+                        <TextBlock x:Name="UserCaption"
+                                   Foreground="#CBD5E1"
+                                   FontSize="14"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Button DockPanel.Dock="Bottom"
+                            Content="Mon compte"
+                            Margin="16,8,16,0"
+                            Style="{StaticResource SidebarNavButton}"
+                            Click="NavAccount_Click" />
+                    <Button DockPanel.Dock="Bottom"
+                            Content="Déconnexion"
+                            Margin="16,4,16,0"
+                            Style="{StaticResource SidebarNavButton}"
+                            Foreground="#FCA5A5"
+                            Click="Logout_Click" />
+
+                    <StackPanel Margin="8,0,8,0">
+                        <Button Content="Tableau de bord"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavDashboard_Click" />
+                        <Button Content="Clients"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavClients_Click" />
+                        <Button Content="Véhicules"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavVehicles_Click" />
+                        <Button Content="Locations"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavRentals_Click" />
+                        <Button Content="Factures"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavInvoices_Click" />
+                        <Button Content="Dettes"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavDebts_Click" />
+                        <Button Content="Rapports"
+                                Style="{StaticResource SidebarNavButton}"
+                                Click="NavReports_Click" />
+                        <Button x:Name="AdminNavButton"
+                                Content="Administration"
+                                Style="{StaticResource SidebarNavButton}"
+                                Foreground="{StaticResource Brush.Accent}"
+                                Click="NavAdmin_Click" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer Grid.Column="1"
+                          Padding="28"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <ContentControl x:Name="MainContent" />
+            </ScrollViewer>
+        </Grid>
+
+        <Grid x:Name="LoginLayer" Background="{StaticResource Brush.Surface}">
+            <ContentControl x:Name="LoginHost" />
+        </Grid>
+    </Grid>
+</Window>
