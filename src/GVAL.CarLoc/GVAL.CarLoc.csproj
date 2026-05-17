@@ -6,6 +6,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\LogoGval.ico</ApplicationIcon>
+    <!-- Publication « un seul exe » : dotnet publish -p:PortableExe=true -->
+    <PortableExe Condition="'$(PortableExe)' == ''">false</PortableExe>
+    <RuntimeIdentifier Condition="'$(PortableExe)' == 'true'">win-x64</RuntimeIdentifier>
+    <SelfContained Condition="'$(PortableExe)' == 'true'">true</SelfContained>
+    <PublishSingleFile Condition="'$(PortableExe)' == 'true'">true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract Condition="'$(PortableExe)' == 'true'">true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile Condition="'$(PortableExe)' == 'true'">true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,6 +23,8 @@
   <ItemGroup>
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <!-- Inclus dans le .exe unique (extrait au premier lancement). -->
+      <ExcludeFromSingleFile>false</ExcludeFromSingleFile>
     </None>
   </ItemGroup>
 

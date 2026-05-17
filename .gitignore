@@ -20,6 +20,7 @@ appsettings-verify/
 src/GVAL.CarLoc/bin/Publish/
 installer/*.exe
 installer/Output/
+dist/
 
 # OS
 Thumbs.db
