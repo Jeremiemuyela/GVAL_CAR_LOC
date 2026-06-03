@@ -5,6 +5,7 @@ using GVAL.CarLoc.Models;
 using GVAL.CarLoc.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using static GVAL.CarLoc.Services.ReportPeriodHelper;
 
 namespace GVAL.CarLoc.Views;
 
@@ -14,178 +15,118 @@ public partial class DashboardView : UserControl
     private readonly SessionService _session;
     private readonly bool _isAdmin;
 
-    private enum RevenuePeriodKind
-    {
-        All,
-        MonthToDate,
-        YearToDate,
-        Last30Days,
-    }
-
     public DashboardView(IServiceProvider services)
     {
         InitializeComponent();
         _services = services;
         _session = services.GetRequiredService<SessionService>();
         _isAdmin = _session.IsAdmin;
-        if (!_isAdmin)
+
+        if (_isAdmin)
         {
-            DashboardIntroText.Text = "Vue opérationnelle.";
-            RevenuePeriodFilter.Visibility = Visibility.Collapsed;
-            Grid.SetColumnSpan(RevenueCardHeaderText, 2);
-            RevenueCardHeaderText.Text = "Mes factures (aujourd’hui)";
+            AdminPanel.Visibility = Visibility.Visible;
+            AdminPeriodFilter.ItemsSource = new[]
+            {
+                new KeyValuePair<DashboardPeriodKind, string>(DashboardPeriodKind.MonthToDate, "Mois en cours"),
+                new KeyValuePair<DashboardPeriodKind, string>(DashboardPeriodKind.YearToDate, "Année en cours"),
+                new KeyValuePair<DashboardPeriodKind, string>(DashboardPeriodKind.Last30Days, "30 derniers jours"),
+                new KeyValuePair<DashboardPeriodKind, string>(DashboardPeriodKind.All, "Tout"),
+            };
+            AdminPeriodFilter.DisplayMemberPath = "Value";
+            AdminPeriodFilter.SelectedValuePath = "Key";
+            AdminPeriodFilter.SelectedValue = DashboardPeriodKind.MonthToDate;
+            AdminPeriodFilter.SelectionChanged += async (_, _) =>
+            {
+                if (!IsLoaded || AdminPeriodFilter.SelectedValue is not DashboardPeriodKind)
+                    return;
+                await RefreshAdminFinancialsAsync();
+            };
         }
         else
         {
-            RevenuePeriodFilter.ItemsSource = new[]
-            {
-                new KeyValuePair<RevenuePeriodKind, string>(RevenuePeriodKind.All, "Toutes périodes"),
-                new KeyValuePair<RevenuePeriodKind, string>(RevenuePeriodKind.MonthToDate, "Mois en cours"),
-                new KeyValuePair<RevenuePeriodKind, string>(RevenuePeriodKind.YearToDate, "Année en cours"),
-                new KeyValuePair<RevenuePeriodKind, string>(RevenuePeriodKind.Last30Days, "30 derniers jours"),
-            };
-            RevenuePeriodFilter.DisplayMemberPath = "Value";
-            RevenuePeriodFilter.SelectedValuePath = "Key";
-            RevenuePeriodFilter.SelectedValue = RevenuePeriodKind.All;
-            RevenuePeriodFilter.SelectionChanged += async (_, _) =>
-            {
-                if (!IsLoaded || RevenuePeriodFilter.SelectedValue is not RevenuePeriodKind)
-                    return;
-                await RefreshRevenueAsync();
-            };
+            DashboardTitle.Text = "Ma caisse";
+            CashierPanel.Visibility = Visibility.Visible;
         }
 
-        Loaded += async (_, _) =>
-        {
-            var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
-            await using var db = await factory.CreateDbContextAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var now = DateTime.Now;
-            var clientsTotal = await db.Clients.CountAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var clientsIndividu = await db.Clients.CountAsync(c => c.Kind == ClientKind.Individu);
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var clientsEntreprise = await db.Clients.CountAsync(c => c.Kind == ClientKind.Entreprise);
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var createdRows = await db.Clients.Select(c => c.CreatedAt).ToListAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var newThisMonth = createdRows.Count(d => IsInCalendarMonth(d, now));
-
-            ClientsCount.Text = clientsTotal.ToString();
-            ClientsIndividus.Text = clientsIndividu.ToString();
-            ClientsEntreprises.Text = clientsEntreprise.ToString();
-            ClientsNewThisMonth.Text = newThisMonth.ToString();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            // "Désactivé" et "supprimé" sont deux états différents.
-            // Les supprimés ne doivent pas être comptabilisés dans la flotte.
-            var inactiveFleet = await db.Vehicles.CountAsync(v => v.Status == VehicleStatus.Disabled);
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var activeVehicleIds = await db.Vehicles
-                .Where(v => v.Status == VehicleStatus.Active)
-                .Select(v => v.Id)
-                .ToListAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var rentedVehicleIds = await db.Rentals
-                .Where(r => r.Status == RentalStatus.Active)
-                .Join(
-                    db.Vehicles.Where(v => v.Status != VehicleStatus.Deleted),
-                    r => r.VehicleId,
-                    v => v.Id,
-                    (r, _) => r.VehicleId)
-                .Distinct()
-                .ToListAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var rentedSet = rentedVehicleIds.ToHashSet();
-            var availableCount = activeVehicleIds.Count(id => !rentedSet.Contains(id));
-            var onRentalVehicleCount = activeVehicleIds.Count(id => rentedSet.Contains(id));
-
-            VehiclesCount.Text = activeVehicleIds.Count.ToString();
-            VehiclesAvailable.Text = availableCount.ToString();
-            VehiclesOnRental.Text = onRentalVehicleCount.ToString();
-            VehiclesInactive.Text = inactiveFleet.ToString();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var activeRentalCount = await db.Rentals.CountAsync(r => r.Status == RentalStatus.Active);
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var distinctClientsActive = await db.Rentals
-                .Where(r => r.Status == RentalStatus.Active)
-                .Select(r => r.ClientId)
-                .Distinct()
-                .CountAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var completedCount = await db.Rentals.CountAsync(r => r.Status == RentalStatus.Completed);
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var cancelledCount = await db.Rentals.CountAsync(r => r.Status == RentalStatus.Cancelled);
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            var rentalsAll = await db.Rentals.CountAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            ActiveRentals.Text = activeRentalCount.ToString();
-            RentalsDistinctClients.Text = distinctClientsActive.ToString();
-            RentalsCompleted.Text = completedCount.ToString();
-            RentalsCancelled.Text = cancelledCount.ToString();
-            RentalsTotalAll.Text = rentalsAll.ToString();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            await RefreshRevenueAsync();
-        };
+        Loaded += async (_, _) => await RefreshAsync();
     }
 
-    private static bool IsInCalendarMonth(DateTime value, DateTime nowLocal)
+    private async Task RefreshAsync()
     {
-        var d = value.Kind == DateTimeKind.Utc
-            ? value.ToLocalTime()
-            : DateTime.SpecifyKind(value, DateTimeKind.Local);
-
-        return d.Year == nowLocal.Year && d.Month == nowLocal.Month;
-    }
-
-    private static bool IsInPeriod(DateTime issuedAt, RevenuePeriodKind period, DateTime nowLocal)
-    {
-        var d = issuedAt.Kind == DateTimeKind.Utc
-            ? issuedAt.ToLocalTime()
-            : DateTime.SpecifyKind(issuedAt, DateTimeKind.Local);
-
-        return period switch
+        if (_isAdmin)
         {
-            RevenuePeriodKind.All => true,
-            RevenuePeriodKind.MonthToDate => d.Year == nowLocal.Year && d.Month == nowLocal.Month,
-            RevenuePeriodKind.YearToDate => d.Year == nowLocal.Year,
-            RevenuePeriodKind.Last30Days => d.Date >= nowLocal.Date.AddDays(-29),
-            _ => true,
-        };
+            await RefreshAdminOperationsAsync();
+            await RefreshAdminFinancialsAsync();
+        }
+        else
+        {
+            await RefreshCashierAsync();
+        }
     }
 
-    private async Task RefreshRevenueAsync()
+    private async Task RefreshCashierAsync()
+    {
+        var uid = _session.CurrentUser?.Id;
+        if (uid is null or < 1)
+            return;
+
+        var today = DateTime.Today;
+        DashboardSubtitle.Text = today.ToString("dddd d MMMM yyyy");
+
+        var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        if (!ViewAsync.StillHere(this))
+            return;
+
+        var (localStart, localEnd) = LocalDayRange(today);
+        var summary = await ActivityReportBuilder.BuildAsync(db, localStart, localEnd, uid);
+        if (!ViewAsync.StillHere(this))
+            return;
+
+        CashierAcomptes.Text = $"{summary.AcomptesEncaissesUsd:N2}";
+        CashierReglements.Text = $"{summary.ReglementsDetteEncaissesUsd:N2}";
+        CashierEncaisse.Text = $"{summary.TotalEncaisseUsd:N2}";
+        CashierInvoiceCount.Text = summary.InvoiceCount == 0
+            ? "Aucune facture émise aujourd’hui"
+            : $"{summary.InvoiceCount} facture(s) émise(s)";
+        CashierAttendu.Text = $"Total attendu (jour) : {summary.VolumeFacturesUsd:N2} $";
+        CashierEncours.Text = summary.EncoursDettesUsd > 0m
+            ? $"Encours sur mes clôtures : {summary.EncoursDettesUsd:N2} $"
+            : "Aucun encours sur mes clôtures";
+    }
+
+    private async Task RefreshAdminFinancialsAsync()
+    {
+        if (AdminPeriodFilter.SelectedValue is not DashboardPeriodKind periodKind)
+            return;
+
+        var now = DateTime.Now;
+        var (localStart, localEnd) = DashboardPeriodRange(periodKind, now);
+        DashboardSubtitle.Text = periodKind switch
+        {
+            DashboardPeriodKind.MonthToDate => now.ToString("MMMM yyyy"),
+            DashboardPeriodKind.YearToDate => now.Year.ToString(),
+            DashboardPeriodKind.Last30Days => "30 derniers jours",
+            _ => "Historique complet"
+        };
+
+        var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        if (!ViewAsync.StillHere(this))
+            return;
+
+        var summary = await ActivityReportBuilder.BuildAsync(db, localStart, localEnd, null);
+        if (!ViewAsync.StillHere(this))
+            return;
+
+        KpiEncaisse.Text = $"{summary.TotalEncaisseUsd:N2}";
+        KpiAttendu.Text = $"{summary.VolumeFacturesUsd:N2}";
+        KpiEncours.Text = $"{summary.EncoursDettesUsd:N2}";
+        KpiNetClotures.Text = $"{summary.FinalesNetFactureUsd:N2}";
+        RentalsCompletedRun.Text = summary.CompletedRentals.ToString();
+    }
+
+    private async Task RefreshAdminOperationsAsync()
     {
         var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
         await using var db = await factory.CreateDbContextAsync();
@@ -193,74 +134,26 @@ public partial class DashboardView : UserControl
             return;
 
         var now = DateTime.Now;
-        List<(InvoiceKind Kind, decimal BaseAmountUsd, decimal PenaltyAmountUsd, decimal TotalAmountUsd)> filtered;
+        ClientsCount.Text = (await db.Clients.CountAsync()).ToString();
+        var createdRows = await db.Clients.Select(c => c.CreatedAt).ToListAsync();
+        ClientsNewThisMonthRun.Text = createdRows
+            .Count(d => IsLocalDateInRange(d, new DateTime(now.Year, now.Month, 1), now.Date.AddDays(1)))
+            .ToString();
 
-        if (_isAdmin)
-        {
-            if (RevenuePeriodFilter.SelectedValue is not RevenuePeriodKind periodKind)
-                return;
+        var activeVehicleIds = await db.Vehicles
+            .Where(v => v.Status == VehicleStatus.Active)
+            .Select(v => v.Id)
+            .ToListAsync();
+        var rentedIds = await db.Rentals
+            .Where(r => r.Status == RentalStatus.Active)
+            .Select(r => r.VehicleId)
+            .Distinct()
+            .ToListAsync();
+        var rentedSet = rentedIds.ToHashSet();
 
-            // SQLite + EF : filtrage période côté client (cohérent avec l’existant).
-            var rows = await db.Invoices
-                .Select(i => new
-                {
-                    i.IssuedAt,
-                    i.Kind,
-                    i.BaseAmountUsd,
-                    i.PenaltyAmountUsd,
-                    i.TotalAmountUsd,
-                })
-                .ToListAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            filtered = rows
-                .Where(r => IsInPeriod(r.IssuedAt, periodKind, now))
-                .Select(r => (r.Kind, r.BaseAmountUsd, r.PenaltyAmountUsd, r.TotalAmountUsd))
-                .ToList();
-        }
-        else
-        {
-            var uid = _session.CurrentUser?.Id ?? 0;
-            if (uid < 1)
-                return;
-
-            var start = DateTime.Today;
-            var end = start.AddDays(1);
-            var cashierRows = await db.Invoices
-                .Where(i => i.IssuedAt >= start && i.IssuedAt < end && i.IssuedByUserId == uid)
-                .Select(i => new
-                {
-                    i.Kind,
-                    i.BaseAmountUsd,
-                    i.PenaltyAmountUsd,
-                    i.TotalAmountUsd
-                })
-                .ToListAsync();
-            if (!ViewAsync.StillHere(this))
-                return;
-
-            filtered = cashierRows
-                .Select(r => (r.Kind, r.BaseAmountUsd, r.PenaltyAmountUsd, r.TotalAmountUsd))
-                .ToList();
-        }
-
-        var total = filtered.Sum(r => r.TotalAmountUsd);
-        var acomptes = filtered.Where(r => r.Kind == InvoiceKind.Acompte).Sum(r => r.TotalAmountUsd);
-        var finales = filtered.Where(r => r.Kind == InvoiceKind.Finale).Sum(r => r.TotalAmountUsd);
-        var reglDette = filtered.Where(r => r.Kind == InvoiceKind.ReglementDette).Sum(r => r.TotalAmountUsd);
-        var baseSum = filtered.Sum(r => r.BaseAmountUsd);
-        var penalties = filtered.Sum(r => r.PenaltyAmountUsd);
-        var count = filtered.Count;
-
-        RevenueTotal.Text = $"{total:N0} $";
-        RevenueInvoiceCount.Text = count == 0
-            ? (_isAdmin ? "Aucune facture sur cette période" : "Aucune facture aujourd’hui")
-            : $"{count} facture{(count > 1 ? "s" : "")}";
-        RevenueAcomptes.Text = $"{acomptes:N0} $";
-        RevenueFinales.Text = $"{finales:N0} $";
-        RevenueReglementsDette.Text = $"{reglDette:N0} $";
-        RevenueBase.Text = $"{baseSum:N0} $";
-        RevenuePenalties.Text = $"{penalties:N0} $";
+        VehiclesCount.Text = activeVehicleIds.Count.ToString();
+        VehiclesAvailableRun.Text = activeVehicleIds.Count(id => !rentedSet.Contains(id)).ToString();
+        VehiclesOnRentalRun.Text = activeVehicleIds.Count(id => rentedSet.Contains(id)).ToString();
+        ActiveRentals.Text = (await db.Rentals.CountAsync(r => r.Status == RentalStatus.Active)).ToString();
     }
 }

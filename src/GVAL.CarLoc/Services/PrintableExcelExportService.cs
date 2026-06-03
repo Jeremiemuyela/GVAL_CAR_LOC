@@ -22,7 +22,7 @@ public static class PrintableExcelExportService
         using var wb = new XLWorkbook();
         wb.Properties.Title = $"Facture GVAL n° {inv.Id}";
         var ws = wb.Worksheets.Add("Facture");
-        var row = 1;
+        var row = PlaceExcelLogoTopLeft(ws, company);
 
         if (inv.Kind == InvoiceKind.ReglementDette)
         {
@@ -67,40 +67,23 @@ public static class PrintableExcelExportService
                 AddPair(ws, ref row, "Montant de base (USD)", d.FinalBaseUsd);
                 ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Pénalité (USD)", d.FinalPenaltyUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Total contractuel base + pénalité (USD)", d.FinalContractTotalUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Acomptes avant clôture (USD)", d.AcomptesAvantClotureUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Net facturé à la clôture (USD)", d.FinalNetOnInvoiceUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Dette initiale enregistrée (USD)", d.DetteInitialeUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Ouverture dette le", d.DetteOuverteLe.ToString("dd/MM/yyyy HH:mm"));
                 row++;
 
                 AddSection(ws, ref row, "Situation de ce règlement (USD)");
                 AddPair(ws, ref row, "Cumul règlements avant ce document", d.ReglementsAnterieursCumulUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Solde dû avant ce paiement", d.SoldeDuAvantCePaiementUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
                 AddPair(ws, ref row, "Montant encaissé sur ce document", d.MontantEncaisseSurCeDocumentUsd);
-                ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
-                ws.Cell(row, 1).Value = "Net à payer ultérieurement (reste dû)";
-                ws.Cell(row, 1).Style.Font.Bold = true;
-                ws.Cell(row, 2).Value = d.NetAPayerUlterieurementUsd;
-                ws.Cell(row, 2).Style.Font.Bold = true;
-                ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0.00";
-                row++;
+                AddPair(ws, ref row, "Net à payer ultérieurement (reste dû)", d.NetAPayerUlterieurementUsd);
             }
             else
             {
                 AddSection(ws, ref row, "Paiement (USD)");
-                ws.Cell(row, 1).Value = "Montant encaissé (règlement dette)";
-                ws.Cell(row, 2).Value = inv.TotalAmountUsd;
-                ws.Cell(row, 2).Style.Font.Bold = true;
-                ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0.00";
-                row++;
+                AddPair(ws, ref row, "Montant encaissé (règlement dette)", inv.TotalAmountUsd);
             }
 
             if (!string.IsNullOrWhiteSpace(inv.Notes))
@@ -165,33 +148,18 @@ public static class PrintableExcelExportService
         AddPair(ws, ref row, "Montant de base (location prévue)", inv.BaseAmountUsd);
         ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
         AddPair(ws, ref row, "Pénalité de retard", inv.PenaltyAmountUsd);
-        ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
         AddPair(ws, ref row, "Total global (base + pénalité)", globalToDate);
-        ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
         if (inv.Kind == InvoiceKind.Acompte)
         {
             var netToPay = Math.Max(0m, globalToDate - (acompteBeforeCurrent + inv.TotalAmountUsd));
             AddPair(ws, ref row, "Acomptes déjà versés (avant cette facture)", acompteBeforeCurrent);
-            ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
-            AddPair(ws, ref row, "Acompte versé (cette facture)", inv.TotalAmountUsd);
-            ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
-            ws.Cell(row, 1).Value = "Net à payer (reste)";
-            ws.Cell(row, 1).Style.Font.Bold = true;
-            ws.Cell(row, 2).Value = netToPay;
-            ws.Cell(row, 2).Style.Font.Bold = true;
-            ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0.00";
-            row++;
+            AddPair(ws, ref row, "Montant encaissé (cette facture)", inv.TotalAmountUsd);
+            AddPair(ws, ref row, "Net à payer (reste)", netToPay);
         }
         else
         {
             AddPair(ws, ref row, "Acomptes (cette location)", acompteSumForRental);
-            ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
-            ws.Cell(row, 1).Value = "Net à payer (cette facture)";
-            ws.Cell(row, 1).Style.Font.Bold = true;
-            ws.Cell(row, 2).Value = inv.TotalAmountUsd;
-            ws.Cell(row, 2).Style.Font.Bold = true;
-            ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0.00";
-            row++;
+            AddPair(ws, ref row, "Net à payer (cette facture)", inv.TotalAmountUsd);
         }
 
         if (!string.IsNullOrWhiteSpace(inv.Notes))
@@ -212,14 +180,14 @@ public static class PrintableExcelExportService
     }
 
     public static Task ExportActivityReportAsync(string filePath, CompanySettings company, ActivityReportSummary s,
-        string? periodSubtitle = null)
+        string? periodSubtitle = null, bool cashierScopeOnly = false)
     {
         using var wb = new XLWorkbook();
-        wb.Properties.Title = "Rapport d’activité GVAL";
-        var ws = wb.Worksheets.Add("Rapport");
-        var row = 1;
+        wb.Properties.Title = cashierScopeOnly ? "Ma caisse GVAL" : "Rapport d’activité GVAL";
+        var ws = wb.Worksheets.Add(cashierScopeOnly ? "Ma caisse" : "Rapport");
+        var row = PlaceExcelLogoTopLeft(ws, company);
 
-        ws.Cell(row, 1).Value = "RAPPORT D’ACTIVITÉ";
+        ws.Cell(row, 1).Value = cashierScopeOnly ? "MA CAISSE" : "RAPPORT D’ACTIVITÉ";
         ws.Range(row, 1, row, 2).Merge().Style.Font.Bold = true;
         ws.Cell(row, 1).Style.Font.FontSize = 14;
         row += 2;
@@ -241,48 +209,41 @@ public static class PrintableExcelExportService
         void AddMoney(string label, decimal value)
         {
             AddPair(ws, ref row, label, value);
-            ws.Cell(row - 1, 2).Style.NumberFormat.Format = "#,##0.00";
         }
 
-        AddSection(ws, ref row, "Comment lire ce rapport");
-        AddPair(ws, ref row, "Encaissements",
-            "Somme encaissée via acomptes + règlements dette sur la période. Les factures finales ne comptent pas ici comme encaissement.");
-        AddPair(ws, ref row, "Finales — net et pénalités",
-            "Ventilation du net : acomptes imputés à la base en premier ; pénalité brute peut dépasser la part pénalité dans le net.");
-        AddPair(ws, ref row, "Volume et créances",
-            "Volume = toutes factures. Base = bases finales − acomptes. Pénalité = pénalités finales − règl. sur pénalité.");
-        row++;
+        AddSection(ws, ref row, "Trésorerie");
+        AddPair(ws, ref row, "Factures émises", s.InvoiceCount.ToString());
+        AddMoney("Acomptes", s.AcomptesEncaissesUsd);
+        AddMoney("Règlements dette", s.ReglementsDetteEncaissesUsd);
+        AddMoney("Total encaissé", s.TotalEncaisseUsd);
 
-        AddSection(ws, ref row, "Encaissements (période)");
-        AddPair(ws, ref row, "Nombre de factures émises", s.InvoiceCount.ToString());
-        AddMoney("Acomptes encaissés", s.AcomptesEncaissesUsd);
-        AddMoney("Règlements de dette encaissés", s.ReglementsDetteEncaissesUsd);
-        AddMoney("Total encaissé (acomptes + règl. dette)", s.TotalEncaisseUsd);
-        row++;
+        if (!cashierScopeOnly)
+        {
+            row++;
+            AddSection(ws, ref row, "Attendu et dettes");
+            AddMoney("Total attendu", s.VolumeFacturesUsd);
+            AddMoney("Dont acomptes", s.AcomptesEncaissesUsd);
+            AddMoney("Dont dettes ouvertes", s.NouvellesDettesInitialUsd);
+            AddMoney("Encours", s.EncoursDettesUsd);
+            row++;
 
-        AddSection(ws, ref row, "Volume facturation (période)");
-        AddMoney("Total volume tout type", s.VolumeFacturesUsd);
-        AddMoney("Somme des bases contractuelles (finales)", s.SommeBasesContractuellesUsd);
-        AddMoney("Somme des pénalités (finales)", s.PenalitesSurFinalesUsd);
-        row++;
+            AddSection(ws, ref row, "Clôture");
+            AddMoney("Net finales", s.FinalesNetFactureUsd);
+            AddMoney("Part base net", s.FinalesNetPartBaseUsd);
+            AddMoney("Part pénalité net", s.FinalesNetPartPenaliteUsd);
+            AddMoney("Bases brutes (finales)", s.BasesBrutesFinalesUsd);
+            AddMoney("Pénalités brutes (finales)", s.PenalitesBrutesFinalesUsd);
+            AddMoney("Créance base", s.CreanceBaseUsd);
+            AddMoney("Créance pénalité", s.CreancePenaliteUsd);
+            AddMoney("Règl. période → base (clôtures période)", s.ReglementsDetteSurBaseUsd);
+            AddMoney("Règl. période → pénalité (clôtures période)", s.ReglementsDetteSurPenaliteUsd);
+            AddMoney("Règl. période (autres clôtures)", s.ReglementsDetteHorsCloturesPeriodeUsd);
+            row++;
 
-        AddSection(ws, ref row, "Règlements de dette — ventilation (période)");
-        AddMoney("Créance base = bases contractuelles − acomptes", s.CreanceBaseFormuleUsd);
-        AddMoney("Créance pénalité = pénalités − règl. sur pénalités", s.CreancePenaliteFormuleUsd);
-        AddMoney("Règlements dette imputés à la part base", s.ReglementsDetteSurBaseUsd);
-        AddMoney("Règlements dette imputés à la part pénalité", s.ReglementsDetteSurPenaliteUsd);
-        row++;
-
-        AddSection(ws, ref row, "Facturation à la clôture (période)");
-        AddMoney("Somme des nets sur factures finales", s.FinalesNetFactureUsd);
-        AddMoney("Dont part base contractuelle dans le net", s.FinalesNetPartBaseUsd);
-        AddMoney("Dont part pénalité dans le net", s.FinalesNetPartPenaliteUsd);
-        AddPair(ws, ref row, "Rappel", "Part base + part pénalité (dans le net) = net ; net > 0 ouvre une dette.");
-        row++;
-
-        AddSection(ws, ref row, "Locations et retards");
-        AddPair(ws, ref row, "Locations clôturées (retour dans la période)", s.CompletedRentals.ToString());
-        AddPair(ws, ref row, "Factures finales avec jours supplémentaires", s.FinalesAvecRetardCount.ToString());
+            AddSection(ws, ref row, "Activité");
+            AddPair(ws, ref row, "Locations clôturées", s.CompletedRentals.ToString());
+            AddPair(ws, ref row, "Finales avec retard", s.FinalesAvecRetardCount.ToString());
+        }
 
         AppendCompanyFooterRows(ws, ref row, company);
 
@@ -304,7 +265,7 @@ public static class PrintableExcelExportService
         using var wb = new XLWorkbook();
         wb.Properties.Title = $"Bon de réservation n° {rental.Id}";
         var ws = wb.Worksheets.Add("Réservation");
-        var row = 1;
+        var row = PlaceExcelLogoTopLeft(ws, company);
 
         ws.Cell(row, 1).Value = "BON DE RÉSERVATION";
         ws.Range(row, 1, row, 2).Merge().Style.Font.Bold = true;
@@ -369,7 +330,7 @@ public static class PrintableExcelExportService
         using var wb = new XLWorkbook();
         wb.Properties.Title = "Document administratif GVAL";
         var ws = wb.Worksheets.Add("Document");
-        var row = 1;
+        var row = PlaceExcelLogoTopLeft(ws, company);
 
         ws.Cell(row, 1).Value = "DOCUMENT ADMINISTRATIF";
         ws.Range(row, 1, row, 2).Merge().Style.Font.Bold = true;
@@ -393,20 +354,45 @@ public static class PrintableExcelExportService
         return Task.CompletedTask;
     }
 
+    private static int PlaceExcelLogoTopLeft(IXLWorksheet ws, CompanySettings company, int startRow = 1)
+    {
+        var path = PrintLayoutService.ResolveLogoFilePath(company);
+        if (path == null)
+            return startRow;
+
+        try
+        {
+            var pic = ws.AddPicture(path);
+            pic.MoveTo(ws.Cell(startRow, 1));
+            const double targetWidth = 200;
+            var scale = targetWidth / pic.Width;
+            pic.Width = (int)targetWidth;
+            pic.Height = (int)Math.Round(pic.Height * scale);
+            return startRow + Math.Max(4, (int)Math.Ceiling(pic.Height / 20.0));
+        }
+        catch
+        {
+            return startRow;
+        }
+    }
+
     private static void AppendCompanyFooterRows(IXLWorksheet ws, ref int row, CompanySettings c)
     {
-        var line = PrintLayoutService.GetCompanyFooterInlineLine(c);
-        if (line == null)
+        var lines = PrintLayoutService.BuildCompanyFooterLines(c);
+        if (lines.Count == 0)
             return;
 
         row++;
-        ws.Cell(row, 1).Value = line;
-        ws.Range(row, 1, row, 2).Merge();
-        ws.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#334155");
-        ws.Cell(row, 1).Style.Font.FontSize = 10;
-        ws.Cell(row, 1).Style.Alignment.WrapText = true;
-        ws.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-        row++;
+        foreach (var line in lines)
+        {
+            ws.Cell(row, 1).Value = line;
+            ws.Range(row, 1, row, 2).Merge();
+            ws.Cell(row, 1).Style.Font.FontColor = XLColor.FromHtml("#334155");
+            ws.Cell(row, 1).Style.Font.FontSize = 10;
+            ws.Cell(row, 1).Style.Alignment.WrapText = true;
+            ws.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            row++;
+        }
     }
 
     private static void AddSection(IXLWorksheet ws, ref int row, string title)
@@ -422,6 +408,7 @@ public static class PrintableExcelExportService
     {
         ws.Cell(row, 1).Value = label;
         ws.Cell(row, 2).Value = string.IsNullOrWhiteSpace(value) ? "—" : value;
+        DocumentAmountStyles.ApplyExcelRow(ws, row, label);
         row++;
     }
 
@@ -429,6 +416,8 @@ public static class PrintableExcelExportService
     {
         ws.Cell(row, 1).Value = label;
         ws.Cell(row, 2).Value = value;
+        ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0.00";
+        DocumentAmountStyles.ApplyExcelRow(ws, row, label);
         row++;
     }
 }

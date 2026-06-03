@@ -15,6 +15,7 @@ namespace GVAL.CarLoc.Views;
 public partial class ClientsView : UserControl
 {
     private readonly IServiceProvider _services;
+    private readonly GridPaging<Client> _gridPaging;
     private readonly bool _canResetForm;
     private bool _suppressKindUi;
     private Guid _importSession = Guid.NewGuid();
@@ -28,6 +29,7 @@ public partial class ClientsView : UserControl
         _services = services;
         _suppressKindUi = true;
         InitializeComponent();
+        _gridPaging = new GridPaging<Client>(Grid, GridPager);
         _suppressKindUi = false;
         _canResetForm = _services.GetRequiredService<SessionService>().IsAdmin;
         ResetFormButton.Visibility = _canResetForm ? Visibility.Visible : Visibility.Collapsed;
@@ -320,8 +322,7 @@ public partial class ClientsView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        Grid.ItemsSource = list;
-        Grid.SelectedItem = null;
+        _gridPaging.SetItems(list);
         EditClientButton.IsEnabled = false;
     }
 

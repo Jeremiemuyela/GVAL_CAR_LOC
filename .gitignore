@@ -17,6 +17,7 @@ appsettings-verify/
 *.sln.docstates
 
 # Publish / install
+publish/
 src/GVAL.CarLoc/bin/Publish/
 installer/*.exe
 installer/Output/

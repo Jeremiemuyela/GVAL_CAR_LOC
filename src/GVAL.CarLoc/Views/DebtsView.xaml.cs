@@ -12,12 +12,18 @@ namespace GVAL.CarLoc.Views;
 public partial class DebtsView : UserControl
 {
     private readonly IServiceProvider _services;
+    private readonly SessionService _session;
+    private readonly GridPaging<Debt> _debtsGridPaging;
     private Debt? _selectedDebt;
 
     public DebtsView(IServiceProvider services)
     {
         _services = services;
+        _session = services.GetRequiredService<SessionService>();
         InitializeComponent();
+        _debtsGridPaging = new GridPaging<Debt>(DebtsGrid, DebtsGridPager);
+        if (!_session.IsAdmin)
+            DebtsPageTitle.Text = "Mes dettes clients";
         Loaded += async (_, _) => await RefreshAsync();
     }
 
@@ -28,18 +34,25 @@ public partial class DebtsView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        var list = await db.Debts
+        var query = db.Debts
             .Include(d => d.Rental)
             .ThenInclude(r => r.Client)
             .Include(d => d.Rental)
             .ThenInclude(r => r.Vehicle)
-            .Where(d => d.BalanceUsd > 0m)
-            .OrderByDescending(d => d.OpenedAt)
-            .ToListAsync();
+            .Where(d => d.BalanceUsd > 0m);
+
+        if (!_session.IsAdmin && _session.CurrentUser != null)
+        {
+            var uid = _session.CurrentUser.Id;
+            query = query.Where(d =>
+                db.Invoices.Any(i => i.Id == d.FinalInvoiceId && i.IssuedByUserId == uid));
+        }
+
+        var list = await query.OrderByDescending(d => d.OpenedAt).ToListAsync();
         if (!ViewAsync.StillHere(this))
             return;
 
-        DebtsGrid.ItemsSource = list;
+        _debtsGridPaging.SetItems(list);
         _selectedDebt = null;
         PaymentAmountBox.Clear();
     }

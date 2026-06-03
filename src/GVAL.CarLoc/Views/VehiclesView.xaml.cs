@@ -11,6 +11,7 @@ namespace GVAL.CarLoc.Views;
 public partial class VehiclesView : UserControl
 {
     private readonly IServiceProvider _services;
+    private readonly GridPaging<Vehicle> _gridPaging;
     private Vehicle? _selectedVehicle;
     private int? _editingVehicleId;
 
@@ -18,6 +19,7 @@ public partial class VehiclesView : UserControl
     {
         _services = services;
         InitializeComponent();
+        _gridPaging = new GridPaging<Vehicle>(Grid, GridPager);
         Loaded += async (_, _) =>
         {
             var session = _services.GetRequiredService<SessionService>();
@@ -126,7 +128,7 @@ public partial class VehiclesView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        Grid.ItemsSource = await db.Vehicles
+        var list = await db.Vehicles
             .Include(v => v.Category)
             .OrderBy(v => v.Category.Name)
             .ThenBy(v => v.BrandModel)
@@ -134,6 +136,7 @@ public partial class VehiclesView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
+        _gridPaging.SetItems(list);
         _selectedVehicle = null;
         EditVehicleButton.IsEnabled = false;
         ToggleVehicleActiveButton.IsEnabled = false;

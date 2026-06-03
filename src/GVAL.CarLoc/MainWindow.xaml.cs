@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         var u = _session.CurrentUser!;
         UserCaption.Text = $"{u.DisplayName} · {(u.Role == Models.UserRole.Admin ? "Administrateur" : "Caissier")}";
         AdminNavButton.Visibility = _session.IsAdmin ? Visibility.Visible : Visibility.Collapsed;
+        ReportsNavButton.Content = _session.IsAdmin ? "Rapports" : "Ma caisse";
 
         LoginLayer.Visibility = Visibility.Collapsed;
         ShellGrid.Visibility = Visibility.Visible;
@@ -77,6 +78,7 @@ public partial class MainWindow : Window
         if (!u.MustChangePassword)
         {
             _mustChangeCredentials = false;
+            ReportsNavButton.Content = _session.IsAdmin ? "Rapports" : "Ma caisse";
             if (MainContent.Content is AccountView)
                 NavigateDashboard();
         }
@@ -108,6 +110,13 @@ public partial class MainWindow : Window
         if (!EnsureCredentialsChanged())
             return;
         MainContent.Content = new RentalsView(_services);
+    }
+
+    private void NavHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureCredentialsChanged())
+            return;
+        MainContent.Content = new HistoryView(_services);
     }
 
     private void NavInvoices_Click(object sender, RoutedEventArgs e)

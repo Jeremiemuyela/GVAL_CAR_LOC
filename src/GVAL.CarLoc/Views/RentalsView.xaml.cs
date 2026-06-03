@@ -11,6 +11,7 @@ namespace GVAL.CarLoc.Views;
 public partial class RentalsView : UserControl
 {
     private readonly IServiceProvider _services;
+    private readonly GridPaging<Rental> _activeGridPaging;
     private Rental? _selectedActive;
     private int? _editingRentalId;
     private int? _originalVehicleId;
@@ -19,6 +20,7 @@ public partial class RentalsView : UserControl
     {
         _services = services;
         InitializeComponent();
+        _activeGridPaging = new GridPaging<Rental>(ActiveGrid, ActiveGridPager);
         Loaded += async (_, _) =>
         {
             var session = _services.GetRequiredService<SessionService>();
@@ -36,7 +38,7 @@ public partial class RentalsView : UserControl
         };
     }
 
-    private void OpenNewRental_Click(object sender, RoutedEventArgs e)
+    private async void OpenNewRental_Click(object sender, RoutedEventArgs e)
     {
         _editingRentalId = null;
         _originalVehicleId = null;
@@ -45,6 +47,22 @@ public partial class RentalsView : UserControl
         NewRentalPanel.Visibility = Visibility.Visible;
         StartDatePicker.SelectedDate = DateTime.Today;
         EndDatePicker.SelectedDate = DateTime.Today.AddDays(2);
+
+        await RefreshAsync();
+        if (!ViewAsync.StillHere(this))
+            return;
+
+        ApplyDefaultRentalFormSelections();
+        if (GetAvailableVehicleCount() == 0)
+        {
+            MessageBox.Show(
+                "Aucun véhicule disponible pour une nouvelle location.\n\n" +
+                "Tous les véhicules actifs sont déjà loués, ou aucun véhicule n’est actif. " +
+                "Clôturez une location en cours ou réactivez un véhicule dans « Véhicules ».",
+                "GVAL CarLoc",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
     }
 
     private void CancelNewRental_Click(object sender, RoutedEventArgs e)
@@ -100,6 +118,7 @@ public partial class RentalsView : UserControl
             return;
 
         VehiclesBox.ItemsSource = vehicles;
+        VehiclesBox.SelectedItem = null;
 
         var active = await db.Rentals
             .Include(r => r.Client)
@@ -111,7 +130,7 @@ public partial class RentalsView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        ActiveGrid.ItemsSource = active;
+        _activeGridPaging.SetItems(active);
     }
 
     private void ActiveGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -193,9 +212,7 @@ public partial class RentalsView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        ActiveGrid.SelectedItem = ActiveGrid.ItemsSource is System.Collections.IEnumerable list
-            ? list.Cast<Rental>().FirstOrDefault(r => r.Id == rental.Id)
-            : null;
+        _activeGridPaging.TrySelect(r => r.Id == rental.Id);
     }
 
     private async void AdminQuickSaveDailyRate_Click(object sender, RoutedEventArgs e)
@@ -241,9 +258,7 @@ public partial class RentalsView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        ActiveGrid.SelectedItem = ActiveGrid.ItemsSource is System.Collections.IEnumerable list
-            ? list.Cast<Rental>().FirstOrDefault(r => r.Id == rental.Id)
-            : null;
+        _activeGridPaging.TrySelect(r => r.Id == rental.Id);
 
         MessageBox.Show("Tarif journalier mis à jour.", "GVAL CarLoc", MessageBoxButton.OK,
             MessageBoxImage.Information);
@@ -313,8 +328,24 @@ public partial class RentalsView : UserControl
 
         if (VehiclesBox.SelectedItem is not Vehicle vehicle)
         {
-            MessageBox.Show("Choisissez un véhicule disponible.", "GVAL CarLoc", MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            if (GetAvailableVehicleCount() == 0)
+            {
+                MessageBox.Show(
+                    "Aucun véhicule disponible. Tous les véhicules actifs sont déjà en location, " +
+                    "ou la liste n’a pas été rafraîchie — rouvrez « Nouvelle location ».",
+                    "GVAL CarLoc",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                MessageBox.Show(
+                    "Choisissez un véhicule dans la liste « Véhicule disponible » (clic sur la flèche du menu).",
+                    "GVAL CarLoc",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+
             return;
         }
 
@@ -410,7 +441,23 @@ public partial class RentalsView : UserControl
             }
         }
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                "Enregistrement impossible.\n\n" +
+                (ex.InnerException?.Message ?? ex.Message) +
+                "\n\nVérifiez que le véhicule n’est pas déjà loué par un collègue (actualisez la page).",
+                "GVAL CarLoc",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            await RefreshAsync();
+            return;
+        }
+
         if (!ViewAsync.StillHere(this))
             return;
 
@@ -429,6 +476,28 @@ public partial class RentalsView : UserControl
         SaveRentalButton.Content = "Enregistrer la location";
         MessageBox.Show(edited ? "Location modifiée." : "Location enregistrée.", "GVAL CarLoc", MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    private int GetAvailableVehicleCount() =>
+        VehiclesBox.ItemsSource is System.Collections.IEnumerable vehicles
+            ? vehicles.Cast<object>().Count()
+            : 0;
+
+    private void ApplyDefaultRentalFormSelections()
+    {
+        if (ClientsBox.ItemsSource is System.Collections.IEnumerable clients)
+        {
+            var clientList = clients.Cast<Client>().ToList();
+            if (clientList.Count == 1)
+                ClientsBox.SelectedItem = clientList[0];
+        }
+
+        if (VehiclesBox.ItemsSource is System.Collections.IEnumerable vehicles)
+        {
+            var vehicleList = vehicles.Cast<Vehicle>().ToList();
+            if (vehicleList.Count == 1)
+                VehiclesBox.SelectedItem = vehicleList[0];
+        }
     }
 
     private async Task FinalizeActiveRentalAtDateAsync(DateTime actualDate)

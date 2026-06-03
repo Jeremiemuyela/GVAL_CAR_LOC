@@ -124,7 +124,7 @@ public static class PrintLayoutService
         {
             var netToPay = Math.Max(0m, globalToDate - (acompteBeforeCurrent + inv.TotalAmountUsd));
             amountRows.Add(("Acomptes déjà versés (avant cette facture)", $"{acompteBeforeCurrent:N2} $"));
-            amountRows.Add(("Acompte versé (cette facture)", $"{inv.TotalAmountUsd:N2} $"));
+            amountRows.Add(("Montant encaissé (cette facture)", $"{inv.TotalAmountUsd:N2} $"));
             amountRows.Add(("Net à payer (reste)", $"{netToPay:N2} $"));
         }
         else
@@ -214,56 +214,52 @@ public static class PrintLayoutService
     }
 
     public static FlowDocument BuildReportDocument(CompanySettings company, ActivityReportSummary s,
-        string? subtitle = null)
+        string? subtitle = null, bool cashierScopeOnly = false)
     {
-        var (doc, main) = CreateShell(company, "RAPPORT D’ACTIVITÉ",
+        var title = cashierScopeOnly ? "MA CAISSE" : "RAPPORT D’ACTIVITÉ";
+        var (doc, main) = CreateShell(company, title,
             subtitle ?? $"Généré le {DateTime.Now:dd/MM/yyyy à HH:mm}");
 
-        AddKeyValueTable(main, 1, "Comment lire ce rapport",
+        AddKeyValueTable(main, 1, "Trésorerie",
         [
-            ("Encaissements",
-                "Somme des montants encaissés via factures d’acompte et règlements de dette sur la période (trésorerie). Les factures finales ne sont pas comptées ici comme encaissement."),
-            ("Factures finales — net et pénalités",
-                "Net = (base + pénalité) − acomptes. On le ventile en « part base » et « part pénalité » dans le net en imputant les acomptes à la base en premier (comme à la clôture). La pénalité brute (champ facture) peut être supérieure à la part pénalité dans le net."),
-            ("Volume et créances",
-                "Volume = somme de tous les montants de factures. Créance base = bases (finales) − acomptes. Créance pénalité = pénalités (finales) − règlements imputés à la pénalité (base soldée d’abord sur chaque paiement).")
+            ("Factures émises", s.InvoiceCount.ToString()),
+            ("Acomptes", $"{s.AcomptesEncaissesUsd:N2} $"),
+            ("Règlements dette", $"{s.ReglementsDetteEncaissesUsd:N2} $"),
+            ("Total encaissé", $"{s.TotalEncaisseUsd:N2} $")
         ]);
 
-        AddKeyValueTable(main, 2, "Encaissements (période)",
+        if (cashierScopeOnly)
+        {
+            RegisterPrintPageFooter(doc, company);
+            return doc;
+        }
+
+        AddKeyValueTable(main, 2, "Attendu et dettes",
         [
-            ("Nombre de factures émises", s.InvoiceCount.ToString()),
-            ("Acomptes encaissés", $"{s.AcomptesEncaissesUsd:N2} $"),
-            ("Règlements de dette encaissés", $"{s.ReglementsDetteEncaissesUsd:N2} $"),
-            ("Total encaissé (acomptes + règl. dette)", $"{s.TotalEncaisseUsd:N2} $")
+            ("Total attendu", $"{s.VolumeFacturesUsd:N2} $"),
+            ("Dont acomptes", $"{s.AcomptesEncaissesUsd:N2} $"),
+            ("Dont dettes ouvertes", $"{s.NouvellesDettesInitialUsd:N2} $"),
+            ("Encours", $"{s.EncoursDettesUsd:N2} $")
         ]);
 
-        AddKeyValueTable(main, 3, "Volume facturation (période)",
+        AddKeyValueTable(main, 3, "Clôture",
         [
-            ("Total volume tout type", $"{s.VolumeFacturesUsd:N2} $"),
-            ("Somme des bases contractuelles (finales)", $"{s.SommeBasesContractuellesUsd:N2} $"),
-            ("Somme des pénalités (finales)", $"{s.PenalitesSurFinalesUsd:N2} $")
+            ("Net finales", $"{s.FinalesNetFactureUsd:N2} $"),
+            ("Part base net", $"{s.FinalesNetPartBaseUsd:N2} $"),
+            ("Part pénalité net", $"{s.FinalesNetPartPenaliteUsd:N2} $"),
+            ("Bases brutes (finales)", $"{s.BasesBrutesFinalesUsd:N2} $"),
+            ("Pénalités brutes (finales)", $"{s.PenalitesBrutesFinalesUsd:N2} $"),
+            ("Créance base", $"{s.CreanceBaseUsd:N2} $"),
+            ("Créance pénalité", $"{s.CreancePenaliteUsd:N2} $"),
+            ("Règl. période → base (clôtures période)", $"{s.ReglementsDetteSurBaseUsd:N2} $"),
+            ("Règl. période → pénalité (clôtures période)", $"{s.ReglementsDetteSurPenaliteUsd:N2} $"),
+            ("Règl. période (autres clôtures)", $"{s.ReglementsDetteHorsCloturesPeriodeUsd:N2} $")
         ]);
 
-        AddKeyValueTable(main, 4, "Règlements de dette — ventilation (période)",
+        AddKeyValueTable(main, 4, "Activité",
         [
-            ("Créance base = bases contractuelles − acomptes", $"{s.CreanceBaseFormuleUsd:N2} $"),
-            ("Créance pénalité = pénalités − règl. sur pénalités", $"{s.CreancePenaliteFormuleUsd:N2} $"),
-            ("Règlements dette imputés à la part base", $"{s.ReglementsDetteSurBaseUsd:N2} $"),
-            ("Règlements dette imputés à la part pénalité", $"{s.ReglementsDetteSurPenaliteUsd:N2} $")
-        ]);
-
-        AddKeyValueTable(main, 5, "Facturation à la clôture (période)",
-        [
-            ("Somme des nets sur les factures finales", $"{s.FinalesNetFactureUsd:N2} $"),
-            ("Dont part base contractuelle dans le net", $"{s.FinalesNetPartBaseUsd:N2} $"),
-            ("Dont part pénalité dans le net", $"{s.FinalesNetPartPenaliteUsd:N2} $"),
-            ("Rappel", "Part base + part pénalité (dans le net) = net total ; le net ouvre une dette s’il est > 0.")
-        ]);
-
-        AddKeyValueTable(main, 6, "Locations et retards",
-        [
-            ("Locations clôturées (date de retour dans la période)", s.CompletedRentals.ToString()),
-            ("Factures finales avec jours supplémentaires", s.FinalesAvecRetardCount.ToString())
+            ("Locations clôturées", s.CompletedRentals.ToString()),
+            ("Finales avec retard", s.FinalesAvecRetardCount.ToString())
         ]);
 
         RegisterPrintPageFooter(doc, company);
@@ -496,36 +492,73 @@ public static class PrintLayoutService
         section.Blocks.Add(new BlockUIContainer(wrap));
     }
 
-    /// <summary>Une seule ligne horizontale (séparée par « · ») pour le pied de page — pas d’empilement vertical.</summary>
-    internal static string? GetCompanyFooterInlineLine(CompanySettings company)
+    /// <summary>Lignes d’identité et contact pour le pied de page (tout sauf le logo).</summary>
+    internal static IReadOnlyList<string> BuildCompanyFooterLines(CompanySettings company)
     {
-        var parts = new List<string>();
+        var lines = new List<string>();
+
+        var identity = new List<string>();
+        if (!string.IsNullOrWhiteSpace(company.LegalName))
+            identity.Add(company.LegalName.Trim());
+        if (!string.IsNullOrWhiteSpace(company.ActivityLine))
+            identity.Add(company.ActivityLine.Trim());
+        if (!string.IsNullOrWhiteSpace(company.LegalForm))
+            identity.Add(company.LegalForm.Trim());
+        if (identity.Count > 0)
+            lines.Add(string.Join(" — ", identity));
+
+        var contact = new List<string>();
         if (!string.IsNullOrWhiteSpace(company.AddressLine))
-            parts.Add(company.AddressLine.Trim());
+            contact.Add(company.AddressLine.Trim());
         if (!string.IsNullOrWhiteSpace(company.CityLine))
-            parts.Add(company.CityLine.Trim());
+            contact.Add(company.CityLine.Trim());
         if (!string.IsNullOrWhiteSpace(company.Phone))
-            parts.Add($"Tél. {company.Phone.Trim()}");
+            contact.Add($"Tél. {company.Phone.Trim()}");
         if (!string.IsNullOrWhiteSpace(company.Email))
-            parts.Add(company.Email.Trim());
+            contact.Add(company.Email.Trim());
         if (!string.IsNullOrWhiteSpace(company.Rccm))
-            parts.Add($"RCCM : {company.Rccm.Trim()}");
+            contact.Add($"RCCM : {company.Rccm.Trim()}");
         if (!string.IsNullOrWhiteSpace(company.NifTax))
-            parts.Add($"NIF / fiscal : {company.NifTax.Trim()}");
-        return parts.Count == 0 ? null : string.Join(" · ", parts);
+            contact.Add($"NIF / fiscal : {company.NifTax.Trim()}");
+        if (contact.Count > 0)
+            lines.Add(string.Join(" · ", contact));
+
+        return lines;
     }
+
+    internal static string? FormatCompanyFooterForPrint(CompanySettings company)
+    {
+        var lines = BuildCompanyFooterLines(company);
+        return lines.Count == 0 ? null : string.Join("\n", lines);
+    }
+
+    /// <summary>Chemin disque du logo pour Excel (logo société ou ressource embarquée).</summary>
+    internal static string? ResolveLogoFilePath(CompanySettings company)
+    {
+        if (!string.IsNullOrWhiteSpace(company.LogoFilePath) && File.Exists(company.LogoFilePath))
+            return Path.GetFullPath(company.LogoFilePath);
+
+        var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "LogoGval.png");
+        return File.Exists(bundled) ? bundled : null;
+    }
+
+    /// <summary>Une seule ligne horizontale — conservé pour compatibilité interne.</summary>
+    internal static string? GetCompanyFooterInlineLine(CompanySettings company) =>
+        FormatCompanyFooterForPrint(company);
 
     /// <summary>Enregistre le pied pour le paginateur d’impression et réserve la marge basse (zone non utilisée par le corps).</summary>
     private static void RegisterPrintPageFooter(FlowDocument doc, CompanySettings company)
     {
-        var line = GetCompanyFooterInlineLine(company);
-        FlowDocumentPrintMeta.SetPageFooterLine(doc, line);
-        if (line == null)
+        var lines = BuildCompanyFooterLines(company);
+        var footerText = lines.Count == 0 ? null : string.Join("\n", lines);
+        FlowDocumentPrintMeta.SetPageFooterLine(doc, footerText);
+        if (footerText == null)
             return;
 
         var p = doc.PagePadding;
-        const double minBottom = 72;
-        doc.PagePadding = new Thickness(p.Left, p.Top, p.Right, Math.Max(p.Bottom, minBottom));
+        const double minBottom = 76;
+        var extraPerLine = Math.Max(0, lines.Count - 1) * 14;
+        doc.PagePadding = new Thickness(p.Left, p.Top, p.Right, Math.Max(p.Bottom, minBottom + extraPerLine));
     }
 
     private static void AddKeyValueTable(Section section, int index, string title,
@@ -547,7 +580,9 @@ public static class PrintLayoutService
         {
             var (label, value) = rows[i];
             var last = i == rows.Count - 1 && emphasizeLastRow;
-            AddTableDataRow(rg, label, value, boldValue: last, highlightValue: last);
+            var kind = DocumentAmountStyles.Classify(label);
+            var useLegacyHighlight = last && kind == DocumentAmountStyles.RowKind.Neutral;
+            AddTableDataRow(rg, label, value, kind, useLegacyHighlight);
         }
 
         table.RowGroups.Add(rg);
@@ -641,40 +676,43 @@ public static class PrintLayoutService
         });
     }
 
-    private static void AddTableDataRow(TableRowGroup rg, string label, string? value, bool boldValue = false,
-        bool highlightValue = false)
+    private static void AddTableDataRow(TableRowGroup rg, string label, string? value,
+        DocumentAmountStyles.RowKind kind = DocumentAmountStyles.RowKind.Neutral,
+        bool legacyHighlight = false)
     {
         var val = value ?? "—";
+        var (labelFg, valueFg, rowBg, boldValue) = DocumentAmountStyles.GetWpfStyle(kind, legacyHighlight);
         var row = new TableRow();
         row.Cells.Add(new TableCell(new Paragraph(new Run(label))
         {
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x1B, 0x33)),
+            Foreground = labelFg,
             Margin = new Thickness(10, 6, 10, 6),
             TextAlignment = TextAlignment.Left
         })
         {
             BorderBrush = TableBorder,
-            BorderThickness = new Thickness(1, 0, 1, 1)
+            BorderThickness = new Thickness(1, 0, 1, 1),
+            Background = kind != DocumentAmountStyles.RowKind.Neutral ? rowBg : Brushes.White
         });
 
         var valuePara = new Paragraph(new Run(val))
         {
-            Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x1B, 0x33)),
+            Foreground = valueFg,
             Margin = new Thickness(10, 6, 10, 6),
             TextAlignment = TextAlignment.Left,
             FontWeight = boldValue ? FontWeights.Bold : FontWeights.Normal,
-            FontSize = highlightValue ? 12.5 : 11
+            FontSize = boldValue ? 12.5 : 11
         };
         row.Cells.Add(new TableCell(valuePara)
         {
             BorderBrush = TableBorder,
             BorderThickness = new Thickness(0, 0, 1, 1),
-            Background = highlightValue ? new SolidColorBrush(Color.FromRgb(0xFF, 0xFB, 0xF0)) : Brushes.White
+            Background = rowBg
         });
         rg.Rows.Add(row);
     }
 
     private static void AddTableDataRow(TableRowGroup rg, string label, string? value) =>
-        AddTableDataRow(rg, label, value, false, false);
+        AddTableDataRow(rg, label, value, DocumentAmountStyles.Classify(label));
 }

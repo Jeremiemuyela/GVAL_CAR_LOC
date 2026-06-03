@@ -13,6 +13,7 @@ public partial class InvoicesView : UserControl
 {
     private readonly IServiceProvider _services;
     private readonly SessionService _session;
+    private readonly GridPaging<Invoice> _gridPaging;
     private Invoice? _selectedInvoice;
 
     public InvoicesView(IServiceProvider services)
@@ -20,6 +21,7 @@ public partial class InvoicesView : UserControl
         _services = services;
         _session = services.GetRequiredService<SessionService>();
         InitializeComponent();
+        _gridPaging = new GridPaging<Invoice>(Grid, GridPager);
         if (!_session.IsAdmin)
         {
             InvoicesIntroText.Text = "Mes factures.";
@@ -52,7 +54,7 @@ public partial class InvoicesView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        Grid.ItemsSource = list;
+        _gridPaging.SetItems(list);
     }
 
     private void Grid_SelectionChanged(object sender, SelectionChangedEventArgs e)

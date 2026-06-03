@@ -8,23 +8,28 @@ namespace GVAL.CarLoc.Windows;
 
 public partial class PrintPreviewWindow : Window
 {
+    private readonly FlowDocument _document;
     private readonly string _jobName;
     private readonly Func<string, Task>? _exportExcelAsync;
 
     public PrintPreviewWindow(FlowDocument document, string jobName, Func<string, Task>? exportExcelAsync = null)
     {
         InitializeComponent();
+        _document = document;
         _jobName = jobName;
         _exportExcelAsync = exportExcelAsync;
         if (exportExcelAsync != null)
             ExportExcelButton.Visibility = Visibility.Visible;
 
-        DocViewer.Document = document;
+        _document.ColumnWidth = double.PositiveInfinity;
+        DocViewer.Document = _document;
     }
+
+    private FlowDocument? GetDocument() => _document;
 
     private void SavePdf_Click(object sender, RoutedEventArgs e)
     {
-        var doc = DocViewer.Document;
+        var doc = GetDocument();
         if (doc == null)
             return;
 
@@ -91,7 +96,7 @@ public partial class PrintPreviewWindow : Window
 
     private void Print_Click(object sender, RoutedEventArgs e)
     {
-        var doc = DocViewer.Document;
+        var doc = GetDocument();
         if (doc == null)
             return;
 

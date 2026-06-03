@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using GVAL.CarLoc.Data;
 using GVAL.CarLoc.Models;
 using GVAL.CarLoc.Services;
+using GVAL.CarLoc.Windows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
@@ -13,11 +14,23 @@ namespace GVAL.CarLoc.Views;
 public partial class AdminView : UserControl
 {
     private readonly IServiceProvider _services;
+    private readonly GridPaging<VehicleCategory> _categoriesGridPaging;
+    private readonly GridPaging<UserGridRow> _usersGridPaging;
+
+    private sealed class UserGridRow
+    {
+        public int Id { get; init; }
+        public string Username { get; init; } = string.Empty;
+        public string DisplayName { get; init; } = string.Empty;
+        public string Role { get; init; } = string.Empty;
+    }
 
     public AdminView(IServiceProvider services)
     {
         _services = services;
         InitializeComponent();
+        _categoriesGridPaging = new GridPaging<VehicleCategory>(CategoriesGrid, CategoriesGridPager);
+        _usersGridPaging = new GridPaging<UserGridRow>(UsersGrid, UsersGridPager);
         Loaded += async (_, _) => await LoadAllAsync();
     }
 
@@ -54,6 +67,32 @@ public partial class AdminView : UserControl
     }
 
     private void BackToHub_Click(object sender, RoutedEventArgs e) => ShowHubOnly();
+
+    private async void LoadDemoData_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(
+                "Créer un jeu de données fictives (clients [Démo], véhicules, locations, factures, dettes) ?\n\n" +
+                "Utile pour visualiser l’application sans tout saisir à la main. L’opération ne s’exécute qu’une fois.",
+                "GVAL CarLoc — Données de démonstration",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            await using var db = await factory.CreateDbContextAsync();
+            var message = await DemoDataSeeder.SeedAsync(db);
+            MessageBox.Show(message, "GVAL CarLoc", MessageBoxButton.OK,
+                message.StartsWith("Données", StringComparison.Ordinal)
+                    ? MessageBoxImage.Information
+                    : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "GVAL CarLoc", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private async void ExportExcel_Click(object sender, RoutedEventArgs e)
     {
@@ -115,12 +154,89 @@ public partial class AdminView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        UsersGrid.ItemsSource = users.Select(u => new
+        _usersGridPaging.SetItems(users.Select(u => new UserGridRow
         {
-            u.Username,
-            u.DisplayName,
+            Id = u.Id,
+            Username = u.Username,
+            DisplayName = u.DisplayName,
             Role = u.Role == UserRole.Admin ? "Administrateur" : "Caissier"
-        }).ToList();
+        }));
+        ResetUserPasswordButton.IsEnabled = false;
+    }
+
+    private void UsersGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var session = _services.GetRequiredService<SessionService>();
+        var selected = UsersGrid.SelectedItem as UserGridRow;
+        ResetUserPasswordButton.IsEnabled = selected != null &&
+                                            session.CurrentUser != null &&
+                                            selected.Id != session.CurrentUser.Id;
+    }
+
+    private async void CreateUser_Click(object sender, RoutedEventArgs e)
+    {
+        var auth = _services.GetRequiredService<AuthService>();
+        var pwd = NewUserPasswordBox.Password;
+        var confirm = NewUserPasswordConfirmBox.Password;
+        if (pwd != confirm)
+        {
+            MessageBox.Show("La confirmation du mot de passe ne correspond pas.", "GVAL CarLoc",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var role = NewUserRoleBox.SelectedIndex == 1 ? UserRole.Admin : UserRole.Caissier;
+        var (ok, error, _) = await auth.CreateUserAsync(
+            NewUserUsernameBox.Text,
+            NewUserDisplayNameBox.Text,
+            role,
+            pwd);
+        if (!ok)
+        {
+            MessageBox.Show(error, "GVAL CarLoc", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        NewUserUsernameBox.Clear();
+        NewUserDisplayNameBox.Clear();
+        NewUserPasswordBox.Clear();
+        NewUserPasswordConfirmBox.Clear();
+        NewUserRoleBox.SelectedIndex = 0;
+
+        await LoadAllAsync();
+        MessageBox.Show(
+            "Compte créé. L’utilisateur devra changer identifiant et mot de passe à la première connexion.",
+            "GVAL CarLoc", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async void ResetUserPassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (UsersGrid.SelectedItem is not UserGridRow selected)
+            return;
+
+        var session = _services.GetRequiredService<SessionService>();
+        if (session.CurrentUser == null || selected.Id == session.CurrentUser.Id)
+            return;
+
+        var dlg = new PasswordPromptWindow(
+            $"Nouveau mot de passe temporaire pour « {selected.DisplayName} » ({selected.Username})")
+        {
+            Owner = Application.Current.MainWindow
+        };
+        if (dlg.ShowDialog() != true || string.IsNullOrEmpty(dlg.Password))
+            return;
+
+        var auth = _services.GetRequiredService<AuthService>();
+        var (ok, error) = await auth.ResetUserPasswordAsync(selected.Id, session.CurrentUser.Id, dlg.Password);
+        if (!ok)
+        {
+            MessageBox.Show(error, "GVAL CarLoc", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        MessageBox.Show(
+            "Mot de passe réinitialisé. L’utilisateur devra le changer à sa prochaine connexion.",
+            "GVAL CarLoc", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async Task LoadRatesSectionAsync(AppDbContext db)
@@ -131,7 +247,7 @@ public partial class AdminView : UserControl
         if (!ViewAsync.StillHere(this))
             return;
 
-        CategoriesGrid.ItemsSource = categories;
+        _categoriesGridPaging.SetItems(categories);
         VehicleCategoryBox.ItemsSource = categories;
         if (categories.Count > 0)
             VehicleCategoryBox.SelectedIndex = 0;
@@ -268,12 +384,12 @@ public partial class AdminView : UserControl
 
     private async void SaveRates_Click(object sender, RoutedEventArgs e)
     {
-        if (CategoriesGrid.ItemsSource is not IEnumerable<VehicleCategory> rows)
+        if (_categoriesGridPaging.AllItems.Count == 0)
             return;
 
         var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
         await using var db = await factory.CreateDbContextAsync();
-        foreach (var item in rows)
+        foreach (var item in _categoriesGridPaging.AllItems)
         {
             var tracked = await db.VehicleCategories.FindAsync(item.Id);
             if (tracked != null)

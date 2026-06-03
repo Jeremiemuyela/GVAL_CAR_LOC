@@ -13,28 +13,13 @@ public partial class ReportsView : UserControl
     private readonly IServiceProvider _services;
     private readonly SessionService _session;
     private readonly bool _isAdmin;
+    private readonly GridPaging<CashierReportRow> _cashierGridPaging;
     private bool _filtersReady;
     private bool _isRefreshing;
     private const int AllCashiersId = 0;
     private const int AdminPeriodMonthlyIndex = 0;
     private const int AdminPeriodDailyIndex = 1;
 
-    private sealed class CashierMonthlyRow
-    {
-        public string CashierName { get; init; } = string.Empty;
-        public int InvoiceCount { get; init; }
-        /// <summary>Somme des montants de toutes les factures du caissier sur la période.</summary>
-        public decimal VolumeFacturesUsd { get; init; }
-        public decimal EncaissementsUsd { get; init; }
-        public decimal AcomptesUsd { get; init; }
-        public decimal FinalesUsd { get; init; }
-        public decimal ReglementsDetteUsd { get; init; }
-        public decimal FinalesNetPartBaseUsd { get; init; }
-        public decimal FinalesNetPartPenaliteUsd { get; init; }
-        public decimal NouvellesDettesUsd { get; init; }
-        public decimal EncoursDettesUsd { get; init; }
-    }
-    
     private sealed class CashierFilterItem
     {
         public int Id { get; init; }
@@ -47,6 +32,7 @@ public partial class ReportsView : UserControl
         _session = services.GetRequiredService<SessionService>();
         _isAdmin = _session.IsAdmin;
         InitializeComponent();
+        _cashierGridPaging = new GridPaging<CashierReportRow>(CashierMonthlyGrid, CashierMonthlyGridPager);
         Loaded += async (_, _) =>
         {
             ApplyRoleUi();
@@ -58,16 +44,14 @@ public partial class ReportsView : UserControl
     private void ApplyRoleUi()
     {
         if (_isAdmin)
-        {
-            ReportGuideAdminNote.Visibility = Visibility.Visible;
             return;
-        }
 
-        ReportGuideAdminNote.Visibility = Visibility.Collapsed;
-        ReportsIntroText.Text =
-            "Votre journée : les cartes du bas reprennent la même logique que le rapport admin — encaissements (acomptes + règlements dette) séparés des montants facturés à la clôture (finales). L’encours dettes est le total actuel des soldes ouverts.";
+        PageTitle.Text = "Ma caisse";
         AdminFiltersCard.Visibility = Visibility.Collapsed;
         AdminCashierMonthlyPanel.Visibility = Visibility.Collapsed;
+        AttenduSection.Visibility = Visibility.Collapsed;
+        ClotureSection.Visibility = Visibility.Collapsed;
+        ActiviteSection.Visibility = Visibility.Collapsed;
         CashierDailyHintPanel.Visibility = Visibility.Visible;
     }
 
@@ -165,74 +149,6 @@ public partial class ReportsView : UserControl
         await RefreshReportAsync();
     }
 
-    private static async Task<ActivityReportSummary> BuildActivityReportSummaryAsync(AppDbContext db, DateTime start,
-        DateTime end, int? restrictToIssuerId)
-    {
-        var invoicesQuery = db.Invoices.Where(i => i.IssuedAt >= start && i.IssuedAt < end);
-        if (restrictToIssuerId.HasValue)
-            invoicesQuery = invoicesQuery.Where(i => i.IssuedByUserId == restrictToIssuerId.Value);
-
-        var invoiceRows = await invoicesQuery
-            .Select(i => new { i.Kind, i.TotalAmountUsd, i.PenaltyAmountUsd, i.BaseAmountUsd, i.ExtraDays })
-            .ToListAsync();
-
-        var acomptes = invoiceRows.Where(i => i.Kind == InvoiceKind.Acompte).Sum(i => i.TotalAmountUsd);
-        var finalesRows = invoiceRows.Where(i => i.Kind == InvoiceKind.Finale).ToList();
-        var finalesSum = finalesRows.Sum(i => i.TotalAmountUsd);
-        var regl = invoiceRows.Where(i => i.Kind == InvoiceKind.ReglementDette).Sum(i => i.TotalAmountUsd);
-        var penalitesFinales = finalesRows.Sum(i => i.PenaltyAmountUsd);
-        decimal finalesNetPartBase = 0m, finalesNetPartPenalite = 0m;
-        foreach (var row in finalesRows)
-        {
-            RentalBilling.SplitFinalNetIntoBaseAndPenalty(row.BaseAmountUsd, row.PenaltyAmountUsd, row.TotalAmountUsd,
-                out var nb, out var np);
-            finalesNetPartBase += nb;
-            finalesNetPartPenalite += np;
-        }
-        var retardCount = finalesRows.Count(i => i.ExtraDays > 0);
-        var sommeBases = finalesRows.Sum(i => i.BaseAmountUsd);
-        var volumeFactures = invoiceRows.Sum(i => i.TotalAmountUsd);
-        var (reglSurBase, reglSurPenalite) =
-            ActivityReportAllocation.SumReglementSplitInPeriod(db, start, end, restrictToIssuerId);
-
-        var completedQuery = db.Rentals.Where(r =>
-            r.Status == RentalStatus.Completed &&
-            r.ActualEndDate.HasValue &&
-            r.ActualEndDate.Value >= start &&
-            r.ActualEndDate.Value < end);
-        if (restrictToIssuerId.HasValue)
-        {
-            var issuer = restrictToIssuerId.Value;
-            completedQuery = completedQuery.Where(r => db.Invoices.Any(i =>
-                i.RentalId == r.Id &&
-                i.IssuedAt >= start &&
-                i.IssuedAt < end &&
-                i.IssuedByUserId == issuer));
-        }
-
-        var completed = await completedQuery.CountAsync();
-
-        return new ActivityReportSummary
-        {
-            InvoiceCount = invoiceRows.Count,
-            AcomptesEncaissesUsd = acomptes,
-            ReglementsDetteEncaissesUsd = regl,
-            TotalEncaisseUsd = acomptes + regl,
-            FinalesNetFactureUsd = finalesSum,
-            FinalesNetPartBaseUsd = finalesNetPartBase,
-            FinalesNetPartPenaliteUsd = finalesNetPartPenalite,
-            VolumeFacturesUsd = volumeFactures,
-            SommeBasesContractuellesUsd = sommeBases,
-            CreanceBaseFormuleUsd = sommeBases - acomptes,
-            ReglementsDetteSurBaseUsd = reglSurBase,
-            ReglementsDetteSurPenaliteUsd = reglSurPenalite,
-            CreancePenaliteFormuleUsd = penalitesFinales - reglSurPenalite,
-            CompletedRentals = completed,
-            FinalesAvecRetardCount = retardCount,
-            PenalitesSurFinalesUsd = penalitesFinales
-        };
-    }
-
     private async Task RefreshReportAsync()
     {
         if (!_filtersReady || _isRefreshing)
@@ -264,8 +180,8 @@ public partial class ReportsView : UserControl
             var cashierLabel = (CashierFilter.SelectedItem as CashierFilterItem)?.Label ?? "Caissiers";
             AdminPeriodCaption.Visibility = Visibility.Visible;
             AdminPeriodCaption.Text = AdminDailyPeriodSelected
-                ? $"Affichage : journée du {start:dd/MM/yyyy} — {(restrictToIssuerId == null ? "tous les caissiers (cumul)" : cashierLabel)}."
-                : $"Affichage : {start:MMMM yyyy} — {(restrictToIssuerId == null ? "tous les caissiers (cumul)" : cashierLabel)}.";
+                ? $"{start:dd/MM/yyyy} · {(restrictToIssuerId == null ? "Tous" : cashierLabel)}"
+                : $"{start:MMMM yyyy} · {(restrictToIssuerId == null ? "Tous" : cashierLabel)}";
         }
         else
         {
@@ -284,123 +200,45 @@ public partial class ReportsView : UserControl
             var factory = _services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             await using var db = await factory.CreateDbContextAsync();
 
-            var summary = await BuildActivityReportSummaryAsync(db, start, end, restrictToIssuerId);
+            var summary = await ActivityReportBuilder.BuildAsync(db, start, end, restrictToIssuerId);
             if (!ViewAsync.StillHere(this))
                 return;
 
-            InvoiceCount.Text = summary.InvoiceCount.ToString();
-            AcomptesEncaisses.Text = $"{summary.AcomptesEncaissesUsd:N2} $";
-            ReglementsDetteEncaisses.Text = $"{summary.ReglementsDetteEncaissesUsd:N2} $";
-            TotalEncaisse.Text = $"{summary.TotalEncaisseUsd:N2} $";
-            FinalesNetFacture.Text = $"{summary.FinalesNetFactureUsd:N2} $";
-            FinalesNetPartBase.Text = $"{summary.FinalesNetPartBaseUsd:N2} $";
-            FinalesNetPartPenalite.Text = $"{summary.FinalesNetPartPenaliteUsd:N2} $";
-            PenalitesFinalesBrut.Text =
-                $"Pénalité brute sur les finales (montant retard avant solde par acomptes) : {summary.PenalitesSurFinalesUsd:N2} $ — la carte « dont pénalité dans le net » montre ce qui reste réellement dû au titre du retard après les acomptes.";
-            VolumeFacturesTotal.Text = $"{summary.VolumeFacturesUsd:N2} $";
-            SommeBasesContractuelles.Text = $"{summary.SommeBasesContractuellesUsd:N2} $";
-            SommePenalites.Text = $"{summary.PenalitesSurFinalesUsd:N2} $";
-            CreanceBaseFormule.Text = $"{summary.CreanceBaseFormuleUsd:N2} $";
-            CreancePenaliteFormule.Text = $"{summary.CreancePenaliteFormuleUsd:N2} $";
-            ReglementsDetteSurBase.Text = $"{summary.ReglementsDetteSurBaseUsd:N2} $";
-            ReglementsDetteSurPenalite.Text = $"{summary.ReglementsDetteSurPenaliteUsd:N2} $";
-            VentilationDettesDetail.Text =
-                $"Bases contractuelles sur finales : {summary.SommeBasesContractuellesUsd:N2} $ − acomptes encaissés : {summary.AcomptesEncaissesUsd:N2} $ = créance base (formule). " +
-                $"Pénalités brutes sur finales : {summary.PenalitesSurFinalesUsd:N2} $ − règl. dette sur pénalités : {summary.ReglementsDetteSurPenaliteUsd:N2} $ = créance pénalité (formule). " +
-                $"Règlements dette totaux : {summary.ReglementsDetteEncaissesUsd:N2} $ (dont {summary.ReglementsDetteSurBaseUsd:N2} $ sur base, {summary.ReglementsDetteSurPenaliteUsd:N2} $ sur pénalité — imputation base d’abord).";
-            CompletedRentals.Text = $"{summary.CompletedRentals} location(s) terminée(s).";
-            LateStats.Text =
-                $"{summary.FinalesAvecRetardCount} facture(s) finale(s) avec retard (jours supplémentaires). Pénalité brute : {summary.PenalitesSurFinalesUsd:N2} $ ; part de pénalité dans le net facturé : {summary.FinalesNetPartPenaliteUsd:N2} $ (acomptes imputés à la base en premier).";
+            InvoiceCountText.Text = summary.InvoiceCount == 0
+                ? " · aucune facture"
+                : $" · {summary.InvoiceCount} facture(s)";
+            AcomptesEncaisses.Text = $"{summary.AcomptesEncaissesUsd:N2}";
+            ReglementsDetteEncaisses.Text = $"{summary.ReglementsDetteEncaissesUsd:N2}";
+            TotalEncaisse.Text = $"{summary.TotalEncaisseUsd:N2}";
+            TotalToutType.Text = $"{summary.VolumeFacturesUsd:N2}";
+            NouvellesDettesInitial.Text = $"{summary.NouvellesDettesInitialUsd:N2}";
+            EncoursDettes.Text = $"{summary.EncoursDettesUsd:N2}";
+            FinalesNetFacture.Text = $"{summary.FinalesNetFactureUsd:N2}";
+            FinalesNetPartBase.Text = $"{summary.FinalesNetPartBaseUsd:N2}";
+            FinalesNetPartPenalite.Text = $"{summary.FinalesNetPartPenaliteUsd:N2}";
+            CreanceBaseFormule.Text = $"{summary.CreanceBaseUsd:N2}";
+            CreancePenaliteFormule.Text = $"{summary.CreancePenaliteUsd:N2}";
+            CompletedRentals.Text = summary.CompletedRentals.ToString();
+            FinalesRetardCount.Text = summary.FinalesAvecRetardCount.ToString();
 
             if (_isAdmin && !AdminDailyPeriodSelected)
             {
-                var cashierRows = await db.Invoices
-                    .Where(i => i.IssuedAt >= start && i.IssuedAt < end)
-                    .Join(db.Users,
-                        i => i.IssuedByUserId,
-                        u => u.Id,
-                        (i, u) => new
-                        {
-                            UserId = u.Id,
-                            CashierName = string.IsNullOrWhiteSpace(u.DisplayName) ? u.Username : u.DisplayName,
-                            u.Role,
-                            i.Kind,
-                            i.TotalAmountUsd,
-                            i.BaseAmountUsd,
-                            i.PenaltyAmountUsd
-                        })
-                    .Where(x => x.Role == UserRole.Caissier || x.Role == UserRole.Admin)
-                    .ToListAsync();
+                var selectedCashierId = CashierFilter.SelectedValue as int? ?? AllCashiersId;
+                var onlyOne = selectedCashierId == AllCashiersId ? null : (int?)selectedCashierId;
+                var monthlyByCashier =
+                    await ActivityReportBuilder.BuildCashierRowsAsync(db, start, end, onlyOne);
                 if (!ViewAsync.StillHere(this))
                     return;
 
-                var newDebtList = await db.Debts
-                    .Where(d => d.OpenedAt >= start && d.OpenedAt < end)
-                    .Join(db.Invoices, d => d.FinalInvoiceId, inv => inv.Id,
-                        (d, inv) => new { inv.IssuedByUserId, d.InitialAmountUsd })
-                    .ToListAsync();
-                var newDebtByUser = newDebtList
-                    .GroupBy(x => x.IssuedByUserId)
-                    .ToDictionary(g => g.Key, g => g.Sum(x => x.InitialAmountUsd));
-
-                var openDebtList = await db.Debts
-                    .Where(d => d.BalanceUsd > 0m)
-                    .Join(db.Invoices, d => d.FinalInvoiceId, inv => inv.Id,
-                        (d, inv) => new { inv.IssuedByUserId, d.BalanceUsd })
-                    .ToListAsync();
-                var openDebtByUser = openDebtList
-                    .GroupBy(x => x.IssuedByUserId)
-                    .ToDictionary(g => g.Key, g => g.Sum(x => x.BalanceUsd));
-
-                var selectedCashierId = CashierFilter.SelectedValue as int? ?? AllCashiersId;
-                var filteredCashierRows = selectedCashierId == AllCashiersId
-                    ? cashierRows
-                    : cashierRows.Where(x => x.UserId == selectedCashierId).ToList();
-
-                var monthlyByCashier = filteredCashierRows
-                    .GroupBy(x => new { x.UserId, x.CashierName })
-                    .Select(g =>
-                    {
-                        var acomptesUsd = g.Where(x => x.Kind == InvoiceKind.Acompte).Sum(x => x.TotalAmountUsd);
-                        var reglUsd = g.Where(x => x.Kind == InvoiceKind.ReglementDette).Sum(x => x.TotalAmountUsd);
-                        decimal partBase = 0m, partPen = 0m;
-                        foreach (var x in g.Where(x => x.Kind == InvoiceKind.Finale))
-                        {
-                            RentalBilling.SplitFinalNetIntoBaseAndPenalty(x.BaseAmountUsd, x.PenaltyAmountUsd,
-                                x.TotalAmountUsd, out var nb, out var np);
-                            partBase += nb;
-                            partPen += np;
-                        }
-
-                        return new CashierMonthlyRow
-                        {
-                            CashierName = g.Key.CashierName,
-                            InvoiceCount = g.Count(),
-                            VolumeFacturesUsd = g.Sum(x => x.TotalAmountUsd),
-                            EncaissementsUsd = acomptesUsd + reglUsd,
-                            AcomptesUsd = acomptesUsd,
-                            FinalesUsd = g.Where(x => x.Kind == InvoiceKind.Finale).Sum(x => x.TotalAmountUsd),
-                            ReglementsDetteUsd = reglUsd,
-                            FinalesNetPartBaseUsd = partBase,
-                            FinalesNetPartPenaliteUsd = partPen,
-                            NouvellesDettesUsd = newDebtByUser.GetValueOrDefault(g.Key.UserId, 0m),
-                            EncoursDettesUsd = openDebtByUser.GetValueOrDefault(g.Key.UserId, 0m)
-                        };
-                    })
-                    .OrderByDescending(x => x.VolumeFacturesUsd)
-                    .ThenBy(x => x.CashierName)
-                    .ToList();
-
-                CashierMonthlyGrid.ItemsSource = monthlyByCashier;
+                _cashierGridPaging.SetItems(monthlyByCashier);
                 CashierEmptyState.Visibility = monthlyByCashier.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 CashierEmptyState.Text = "Aucune facture pour ce mois/année.";
             }
             else if (_isAdmin && AdminDailyPeriodSelected)
             {
-                CashierMonthlyGrid.ItemsSource = null;
+                _cashierGridPaging.SetItems(Array.Empty<CashierReportRow>());
                 CashierEmptyState.Visibility = Visibility.Visible;
-                CashierEmptyState.Text =
-                    "Vue journalière : le détail par caissier pour le mois est disponible en mode « Mensuelle ». Ici, les cartes du haut correspondent à la journée et au filtre caissier choisis.";
+                CashierEmptyState.Text = "Tableau par caissier : mode mensuel uniquement.";
             }
         }
         finally
@@ -502,10 +340,13 @@ public partial class ReportsView : UserControl
             return;
         }
 
-        var summary = await BuildActivityReportSummaryAsync(db, start, end, restrictToIssuerId);
+        var summary = await ActivityReportBuilder.BuildAsync(db, start, end, restrictToIssuerId);
 
-        var doc = PrintLayoutService.BuildReportDocument(company, summary, reportSubtitle);
-        PrintLayoutService.PrintDocument(doc, $"Rapport d’activité GVAL — {printJobSuffix}",
-            path => PrintableExcelExportService.ExportActivityReportAsync(path, company, summary, excelPeriodSubtitle));
+        var doc = PrintLayoutService.BuildReportDocument(company, summary, reportSubtitle, cashierScopeOnly: !_isAdmin);
+        PrintLayoutService.PrintDocument(doc, _isAdmin
+                ? $"Rapport d’activité GVAL — {printJobSuffix}"
+                : $"Ma caisse — {printJobSuffix}",
+            path => PrintableExcelExportService.ExportActivityReportAsync(path, company, summary, excelPeriodSubtitle,
+                cashierScopeOnly: !_isAdmin));
     }
 }

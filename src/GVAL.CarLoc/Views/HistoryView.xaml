@@ -1,0 +1,79 @@
+<UserControl x:Class="GVAL.CarLoc.Views.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:GVAL.CarLoc.Controls">
+    <StackPanel>
+        <TextBlock Text="Historique" FontSize="28" FontWeight="Bold" />
+        <TextBlock x:Name="HistoryIntroText"
+                   Text="Locations clôturées : montants, encaissements et soldes dette."
+                   Foreground="{StaticResource Brush.Muted}"
+                   TextWrapping="Wrap"
+                   Margin="0,6,0,16" />
+
+        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="160" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="160" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Du" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+                <DatePicker x:Name="ClosedFromPicker" Grid.Column="1" VerticalAlignment="Center" SelectedDateChanged="Filter_Changed" />
+                <TextBlock Grid.Column="3" Text="Au" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+                <DatePicker x:Name="ClosedToPicker" Grid.Column="4" VerticalAlignment="Center" SelectedDateChanged="Filter_Changed" />
+                <TextBlock Grid.Column="6" Text="Recherche" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+                <TextBox x:Name="SearchBox"
+                         Grid.Column="7"
+                         VerticalContentAlignment="Center"
+                         ToolTip="Client, modèle ou immatriculation" />
+                <StackPanel Grid.Column="8" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Filtrer"
+                            Style="{StaticResource PrimaryButton}"
+                            Margin="12,0,8,0"
+                            Click="ApplyFilter_Click" />
+                    <Button Content="Réinitialiser"
+                            Style="{StaticResource GhostButton}"
+                            Click="ResetFilter_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Style="{StaticResource CardBorder}">
+            <StackPanel>
+                <DataGrid x:Name="HistoryGrid"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          CanUserAddRows="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Clôturée le" Binding="{Binding ClosedAt, StringFormat=\{0:dd/MM/yyyy\}}" Width="100" />
+                        <DataGridTextColumn Header="N°" Binding="{Binding RentalId}" Width="48" />
+                        <DataGridTextColumn Header="Client" Binding="{Binding ClientName}" Width="2*" />
+                        <DataGridTextColumn Header="Véhicule" Binding="{Binding VehicleModel}" Width="*" />
+                        <DataGridTextColumn Header="Immat." Binding="{Binding LicensePlate}" Width="100" />
+                        <DataGridTextColumn Header="J. prévus" Binding="{Binding PlannedDays}" Width="72" />
+                        <DataGridTextColumn Header="J. extra" Binding="{Binding ExtraDays}" Width="72" />
+                        <DataGridTextColumn Header="Tarif/j ($)" Binding="{Binding DailyRateUsd, StringFormat=\{0:N0\}}" Width="80" />
+                        <DataGridTextColumn Header="Total ($)" Binding="{Binding TotalGlobalUsd, StringFormat=\{0:N2\}}" Width="90" />
+                        <DataGridTextColumn Header="Encaissé ($)" Binding="{Binding EncaisseUsd, StringFormat=\{0:N2\}}" Width="95" />
+                        <DataGridTextColumn Header="Solde ($)" Binding="{Binding SoldeDetteUsd, StringFormat=\{0:N2\}}" Width="85" />
+                        <DataGridTextColumn Header="Dette" Binding="{Binding DebtStatus}" Width="100" />
+                        <DataGridTextColumn Header="Caissier" Binding="{Binding CashierName}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <controls:TablePaginationBar x:Name="HistoryGridPager" />
+                <TextBlock x:Name="HistoryEmptyState"
+                           Margin="0,8,0,0"
+                           Foreground="{StaticResource Brush.Muted}"
+                           Visibility="Collapsed"
+                           Text="Aucune location clôturée pour ces critères." />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

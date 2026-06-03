@@ -18,6 +18,9 @@
 
   <ItemGroup>
     <Resource Include="Assets\LogoGval.png" />
+    <None Include="Assets\LogoGval.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>
